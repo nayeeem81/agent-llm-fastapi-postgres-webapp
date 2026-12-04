@@ -1,3 +1,20 @@
+# MAGIC LENS app
+1) Home
+2) CentCom Live!
+   Enter text, voice will pay, mp3file will save, you can change each word's (volume & tone) using        slider. Update click will apply the changes. Then, you can lay original audio or modified audio.       You can seethe wav form of both of the audio. You can understand, what arethe wave changes for te      (tome advolume) chanes.
+4) Paragraph
+   Grid which will show each of the speeches (mp3 files) with text. You can delete (single or             multiple) by clicking checkboxes (multiple) records by checking multiple or all (at top) checking      checkbox; you can delete all records. Upon a checkbox is selected, delete button will show. 
+6) Story
+7) Magic Lens
+   Image upload, RGB Slider, Polygon Shape RGB, Apply, Undo, Download
+8) Textiles Lens
+   Image upload, Add title, brief), Apply, Download, Undo
+9) Slide Show
+   Image Folder URL, Mp3 Folder URL, Update, Play, Pause, Stop, Full Screen, (F Key: full screen, M       Key: show folder selector modal)
+10) My Bot Chatii (Not done yet)
+11) About
+    My contacts & technologies used
+
 # Modern Studio Backend (`fastapwebapp`)
 
 A full-stack **FastAPI + PostgreSQL + AI/Audio Studio** web application supporting text-to-speech, audio segmentation, image-to-text processing, and interactive chatbot workflows.
@@ -7,7 +24,7 @@ A full-stack **FastAPI + PostgreSQL + AI/Audio Studio** web application supporti
 ## Key Features
 
 * **Speech Synthesis & Audio DSP:** Real-time text-to-speech (`gTTS`), word-level segmentation (`pydub` + FFmpeg), pitch/frequency adjustments, and timeline JSONB persistence.
-* **AI & Computer Vision Workflows:** Integrated Google GenAI (`google-genai`) chatbot and image-processing pipelines.
+* **AI & Computer Vision Workflows:** and image-processing pipelines
 * **Async PostgreSQL Persistence:** Powered by `SQLModel`, `SQLAlchemy[asyncio]`, and `asyncpg` with automatic schema bootstrapping.
 * **Full-Stack Web UI & REST API:** Server-rendered Jinja2 HTML templates paired with modular FastAPI endpoints and WaveSurfer.js audio controls.
 * **Modern Python Tooling:** Standard `src/` layout managed via `pyproject.toml` and `uv`, with async `pytest` transaction-rollback tests and multi-container Docker Compose support.
