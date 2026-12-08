@@ -67,6 +67,22 @@
         </button>
     </div>
 
+    <h3>Full Sentence Controls</h3>
+    <div class="sentence-controls">
+        <div class="slider-item">
+            <label for="sentencePitch">Tone (Pitch Shift)</label>
+            <input id="sentencePitch" type="range" min="-1.0" max="1.0" step="0.1" value="0"
+                   oninput="updateLabel('sentence-pitch-value', Number(this.value).toFixed(1))">
+            <span id="sentence-pitch-value">0.0</span>
+        </div>
+        <div class="slider-item">
+            <label for="sentenceVolume">Volume (dB)</label>
+            <input id="sentenceVolume" type="range" min="-20" max="20" step="1" value="0"
+                   oninput="updateLabel('sentence-volume-value', this.value + ' dB')">
+            <span id="sentence-volume-value">0 dB</span>
+        </div>
+    </div>
+
     <h3>Individual Word Control Grid</h3>
     <!-- Grid Configuration for single-row word layouts without overflow scrollbars -->
     <div id="control-grid"></div>

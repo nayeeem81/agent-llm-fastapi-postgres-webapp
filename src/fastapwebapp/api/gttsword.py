@@ -1,55 +1,58 @@
-# api/routerwords.py
+# src/fastapwebapp/api/gttsword.py
 
-# 1. Standard Library Imports
-from datetime import datetime, timezone  
+from datetime import datetime, timezone
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import re
-from typing import List, Optional
+from typing import List
 
-# 2. Third-Party Imports
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from pydub import AudioSegment
-from sqlmodel import select  # ðŸ’¡ Import select from sqlmodel uniformly to keep driver calls safe
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-# 3. Local Application Imports (Database dependencies and ORM Models)
+from fastapwebapp.config import config
 from fastapwebapp.data.database import get_db
 from fastapwebapp.data.model import Sentence, SentenceHistory, Word, WordHistory
 
 router_gttsword = APIRouter(prefix="/words", tags=["Word Frequency & Amplitude Customizer"])
 
-# ðŸ’¡ MATCHED: Utilizing your exact pre-declared Pydantic schema structures
+
 class WordAdjustment(BaseModel):
     word_index: int
-    pitch_shift: float  # Represented in octaves/semitones
-    volume_db: float    # Represented in Decibels adjustment (+/- dB)
+    pitch_shift: float
+    volume_db: float
+
 
 class ConsolidateRequest(BaseModel):
-    sentence_id: int    # Linked to relational primary keys
+    sentence_id: int
+    sentence_pitch_shift: float = 0.0
+    sentence_volume_db: float = 0.0
     adjustments: List[WordAdjustment]
 
-# ==========================================================================
-# UNIFIED DECOUPLED STORAGE VARIABLES FOR D: DRIVE PARAMS
-# ==========================================================================
-STORAGE_ROOT = "D:\\StudioStorage"
-GENERATED_DIR = os.path.normpath(os.path.join(STORAGE_ROOT, "generated"))
-SEGMENTS_BASE_DIR = os.path.normpath(os.path.join(GENERATED_DIR, "segments"))
+
+STORAGE_ROOT = Path(config.STORAGE_ROOT).resolve()
+GENERATED_DIR = STORAGE_ROOT / "generated"
+SEGMENTS_BASE_DIR = GENERATED_DIR / "segments"
+
 
 def apply_dsp_tweaks(audio: AudioSegment, pitch: float, volume: float) -> AudioSegment:
     """Modifies the frequency profile and gain metrics of an audio fragment."""
-    # 1. Apply Volume / Amplitude Adjustment (in Decibels)
     modified_audio = audio + volume
-    
-    # 2. Apply Tone / Frequency Pitch Shift
+
     if pitch != 0:
         new_sample_rate = int(modified_audio.frame_rate * (2.0 ** pitch))
-        spawned = modified_audio._spawn(modified_audio.raw_data, overrides={'frame_rate': new_sample_rate})
+        spawned = modified_audio._spawn(
+            modified_audio.raw_data,
+            overrides={"frame_rate": new_sample_rate},
+        )
         modified_audio = spawned.set_frame_rate(modified_audio.frame_rate)
-        
+
     return modified_audio
+
 
 @router_gttsword.post("/parse/{sentence_id}", status_code=status.HTTP_201_CREATED)
 async def parse_sentence_into_words(sentence_id: int, db: AsyncSession = Depends(get_db)):
@@ -60,19 +63,18 @@ async def parse_sentence_into_words(sentence_id: int, db: AsyncSession = Depends
     try:
         stmt = select(Sentence).where(Sentence.id == sentence_id)
         result = await db.exec(stmt)
-        sentence = result.one_or_none() 
-        
+        sentence = result.one_or_none()
+
         if not sentence:
             raise HTTPException(status_code=404, detail=f"Sentence ID {sentence_id} not found.")
 
-        # Clear out any existing parsed words for this sentence to prevent duplicates
         clear_stmt = select(Word).where(Word.sentence_id == sentence_id)
         clear_res = await db.exec(clear_stmt)
         existing_words = clear_res.all()
         for w in existing_words:
             await db.delete(w)
 
-        raw_tokens = re.findall(r'\b\w+\b', sentence.text_content)
+        raw_tokens = re.findall(r"\b\w+\b", sentence.text_content)
         if not raw_tokens:
             raise HTTPException(status_code=400, detail="Sentence string contains no parseable words.")
 
@@ -82,145 +84,167 @@ async def parse_sentence_into_words(sentence_id: int, db: AsyncSession = Depends
                 sentence_id=sentence.id,
                 text_content=token,
                 word_order=index,
-                audio_bytes=None,  
-                mp3_file_path=None 
+                audio_bytes=None,
+                mp3_file_path=None,
             )
             new_words.append(word_item)
-        
+
         db.add_all(new_words)
-        await db.commit() 
+        await db.commit()
         return {"message": f"Successfully compiled {len(new_words)} words for Sentence #{sentence_id}."}
 
+    except HTTPException:
+        await db.rollback()
+        raise
     except Exception as e:
         await db.rollback()
         raise HTTPException(
-            status_code=500, 
-            detail=f"An error occurred while parsing the text layout: {str(e)}"
+            status_code=500,
+            detail=f"An error occurred while parsing the text layout: {str(e)}",
         )
 
 
 @router_gttsword.post("/consolidate-modifications")
 async def consolidate_modifications(payload: ConsolidateRequest, db: AsyncSession = Depends(get_db)):
     """
-    ðŸ› ï¸ OPTIMIZED DSP ENGINE: Reads raw word fragments right off the D: Drive storage volume,
+    Reads raw word fragments off STORAGE_ROOT (D: Drive / Docker volume),
     applies real-time pitch/volume modifiers, archives snapshots, and flushes database changes cleanly.
     """
     try:
-        # Fetch targeting parent sentence from database context
         sentence_stmt = select(Sentence).where(Sentence.id == payload.sentence_id)
-        sentence_res = await db.execute(sentence_stmt)  
-        sentence = sentence_res.scalars().first()  
-        
+        sentence_res = await db.execute(sentence_stmt)
+        sentence = sentence_res.scalars().first()
+
         if not sentence:
             raise HTTPException(status_code=404, detail=f"Sentence ID {payload.sentence_id} missing in DB.")
 
-        # Resolve strict absolute D: Drive tracking strings
-        dynamic_json_path = os.path.normpath(os.path.join(GENERATED_DIR, f"metadata_{payload.sentence_id}.json"))
-        dynamic_master_mp3_path = os.path.normpath(os.path.join(GENERATED_DIR, f"sentence_{payload.sentence_id}.mp3"))
-        sentence_segments_dir = os.path.normpath(os.path.join(SEGMENTS_BASE_DIR, f"sentence_{payload.sentence_id}"))
-        
-        if not os.path.exists(dynamic_json_path):
-            raise HTTPException(status_code=404, detail=f"Original analysis metadata map missing for sentence {payload.sentence_id}")
+        dynamic_json_path = GENERATED_DIR / f"metadata_{payload.sentence_id}.json"
+        dynamic_master_mp3_path = GENERATED_DIR / f"sentence_{payload.sentence_id}.mp3"
+        sentence_segments_dir = SEGMENTS_BASE_DIR / f"sentence_{payload.sentence_id}"
+        sentence_segments_dir.mkdir(parents=True, exist_ok=True)
+
+        if not dynamic_json_path.exists():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Original analysis metadata map missing at: {dynamic_json_path}",
+            )
 
         with open(dynamic_json_path, "r", encoding="utf-8") as f:
             original_data = json.load(f)
 
-        # ðŸ› ï¸ ALIGNED DICTIONARY MAP: Safely maps WordAdjustment models
         adj_map = {item.word_index: item for item in payload.adjustments}
         modified_timeline = []
         consolidated_track = AudioSegment.empty()
+        raw_segments = []
+        source_segment_files = []
 
-        # --- ARCHIVE RUN: SAVE HISTORICAL SNAPSHOT BEFORE MODIFICATION ---
+        for word_meta in original_data["words_timeline"]:
+            raw_seg_path = Path(word_meta.get("source_segment_file") or word_meta["segment_file"])
+            word_wav_path = raw_seg_path if raw_seg_path.is_absolute() else (STORAGE_ROOT / raw_seg_path)
+
+            if raw_seg_path.name.endswith("_mod.wav"):
+                clean_word = "".join(c for c in word_meta["text"] if c.isalnum()).lower()
+                source_candidate = raw_seg_path.with_name(f"word_{word_meta['word_index']:03d}_{clean_word}.wav")
+                source_candidate_path = source_candidate if source_candidate.is_absolute() else (STORAGE_ROOT / source_candidate)
+                if source_candidate_path.exists():
+                    raw_seg_path = source_candidate
+                    word_wav_path = source_candidate_path
+
+            if not word_wav_path.exists():
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Fragment missing at location: {word_wav_path}",
+                )
+
+            raw_segments.append(AudioSegment.from_wav(str(word_wav_path)))
+            source_segment_files.append(raw_seg_path.as_posix())
+            consolidated_track += raw_segments[-1]
+
+        sentence_processed_track = apply_dsp_tweaks(
+            consolidated_track,
+            payload.sentence_pitch_shift,
+            payload.sentence_volume_db,
+        )
+        consolidated_track = AudioSegment.empty()
+        segment_offset_ms = 0
+
         sentence_hist_stmt = select(SentenceHistory).where(SentenceHistory.sentence_id == sentence.id)
-        s_hist_res = await db.execute(sentence_hist_stmt)  
+        s_hist_res = await db.execute(sentence_hist_stmt)
         next_s_version = len(s_hist_res.scalars().all()) + 1
 
         old_sentence_snapshot = SentenceHistory(
             sentence_id=sentence.id,
             text_content=sentence.text_content,
-            version=next_s_version
+            version=next_s_version,
         )
         db.add(old_sentence_snapshot)
 
-        # --- CONSOLIDATION LOOP ---
-        for word_meta in original_data["words_timeline"]:
+        for segment_position, word_meta in enumerate(original_data["words_timeline"]):
             idx = word_meta["word_index"]
-            
-            # Target path parsed directly from the database string layer
-            word_wav_path = os.path.normpath(word_meta["segment_file"])
-            
-            if not os.path.exists(word_wav_path):
-                raise HTTPException(status_code=404, detail=f"Fragment missing at location: {word_wav_path}")
-                
-            raw_word_audio = AudioSegment.from_wav(word_wav_path)
-            
-            # Read alignment numbers from the WordAdjustment parameter map
+            raw_word_audio = raw_segments[segment_position]
+            segment_end_ms = segment_offset_ms + len(raw_word_audio)
+            sentence_adjusted_word = sentence_processed_track[segment_offset_ms:segment_end_ms]
+            segment_offset_ms = segment_end_ms
+
             pitch_val = adj_map[idx].pitch_shift if idx in adj_map else 0.0
             volume_val = adj_map[idx].volume_db if idx in adj_map else 0.0
-            
-            # Execute your custom DSP frequency/amplitude modifiers
-            processed_word_audio = apply_dsp_tweaks(raw_word_audio, pitch_val, volume_val)
+
+            processed_word_audio = apply_dsp_tweaks(sentence_adjusted_word, pitch_val, volume_val)
             consolidated_track += processed_word_audio
-            
+
             word_buffer = BytesIO()
             processed_word_audio.export(word_buffer, format="wav")
             word_raw_bytes = word_buffer.getvalue()
 
-            # Query matching Word entry to update its values
             word_stmt = select(Word).where(Word.sentence_id == sentence.id, Word.word_order == idx)
             word_res = await db.execute(word_stmt)
             live_word = word_res.scalars().first()
 
+            word_mod_filename = f"word_{idx:03d}_mod.wav"
+            word_relative_mod_path = f"generated/segments/sentence_{payload.sentence_id}/{word_mod_filename}"
+            word_absolute_mod_path = STORAGE_ROOT / word_relative_mod_path
+
             if live_word:
-                # Track and archive historical modification state profiles
                 word_hist_stmt = select(WordHistory).where(WordHistory.word_id == live_word.id)
-                w_hist_res = await db.execute(word_hist_stmt)  
+                w_hist_res = await db.execute(word_hist_stmt)
                 next_w_version = len(w_hist_res.scalars().all()) + 1
 
                 old_word_snapshot = WordHistory(
                     word_id=live_word.id,
                     text_content=live_word.text_content,
-                    version=next_w_version
+                    version=next_w_version,
                 )
                 db.add(old_word_snapshot)
 
-                # Overwrites the target modified word file inside sentence directory on D: Drive
-                word_mod_filename = f"word_{idx:03d}_mod.wav"
-                word_absolute_mod_path = os.path.normpath(os.path.join(sentence_segments_dir, word_mod_filename))
-                
-                processed_word_audio.export(word_absolute_mod_path, format="wav")
+                processed_word_audio.export(str(word_absolute_mod_path), format="wav")
 
-                # Map data columns accurately
                 live_word.audio_bytes = word_raw_bytes
-                live_word.mp3_file_path = word_absolute_mod_path  
+                live_word.mp3_file_path = word_relative_mod_path
 
-            # Footprint logging adjustments for JSON configuration mappings
             modified_word_entry = word_meta.copy()
             modified_word_entry["applied_frequency_shift_hz"] = pitch_val
             modified_word_entry["applied_amplitude_db"] = volume_val
-            modified_word_entry["segment_file"] = live_word.mp3_file_path if live_word else word_meta["segment_file"]
+            modified_word_entry["segment_file"] = source_segment_files[segment_position]
             modified_timeline.append(modified_word_entry)
 
-        # Complete file writers and commit layout tree elements safely
+        original_data["applied_sentence_pitch_shift"] = payload.sentence_pitch_shift
+        original_data["applied_sentence_volume_db"] = payload.sentence_volume_db
         original_data["words_timeline"] = modified_timeline
         with open(dynamic_json_path, "w", encoding="utf-8") as f:
             json.dump(original_data, f, indent=4)
 
-        # Export completed soundscape track out to D: Drive storage volume
-        consolidated_track.export(dynamic_master_mp3_path, format="mp3")
+        consolidated_track.export(str(dynamic_master_mp3_path), format="mp3")
         master_buffer = BytesIO()
         consolidated_track.export(master_buffer, format="mp3")
 
-        # Sync changes back down onto PostgreSQL tables
         sentence.audio_bytes = master_buffer.getvalue()
+        sentence.mp3_file_path = f"generated/sentence_{payload.sentence_id}.mp3"
         sentence.modified_sentence_json = original_data
-        
-        # Bind timezone-aware clock wrapper to clear value errors
         sentence.modified_at = datetime.now(timezone.utc)
         sentence.version += 1
 
         await db.commit()
-        
+
         return {
             "status": "success",
             "code": status.HTTP_200_OK,
@@ -232,17 +256,20 @@ async def consolidate_modifications(payload: ConsolidateRequest, db: AsyncSessio
                 "modified_at": sentence.modified_at.isoformat(),
                 "assets": {
                     "master_mp3": f"generated/sentence_{payload.sentence_id}.mp3",
-                    "metadata_json": f"generated/metadata_{payload.sentence_id}.json"
-                }
-            }
+                    "metadata_json": f"generated/metadata_{payload.sentence_id}.json",
+                },
+            },
         }
 
+    except HTTPException:
+        await db.rollback()
+        raise
     except Exception as e:
         await db.rollback()
-        print(f"âŒ Consolidation Error: {str(e)}")
+        print(f"Consolidation Error: {str(e)}")
         import traceback
         traceback.print_exc()
         raise HTTPException(
-            status_code=500, 
-            detail=f"Database transaction operations failure: {str(e)}"
+            status_code=500,
+            detail=f"Database transaction operations failure: {str(e)}",
         )

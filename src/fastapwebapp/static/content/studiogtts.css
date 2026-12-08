@@ -85,6 +85,27 @@
     margin-bottom: 30px;
 }
 
+.sentence-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin: 15px 0 25px;
+    padding: 15px;
+    border-radius: 6px;
+    background: #1e1e2f;
+    color: white;
+}
+
+.sentence-controls .slider-item {
+    align-items: flex-start;
+    min-width: 220px;
+}
+
+.sentence-controls input[type="range"] {
+    width: 220px;
+    max-width: 100%;
+}
+
 #masterPlayer {
     display: none;
 }

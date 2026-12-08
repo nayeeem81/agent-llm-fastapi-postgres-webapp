@@ -124,6 +124,17 @@ function loadSentenceWorkspace(sentenceId, retryCount = 0) {
         .then(projectData => {
             wordTimelineData = projectData.words_timeline || projectData;
 
+            const sentencePitch = document.getElementById('sentencePitch');
+            const sentenceVolume = document.getElementById('sentenceVolume');
+            if (sentencePitch) {
+                sentencePitch.value = projectData.applied_sentence_pitch_shift ?? 0;
+                updateLabel('sentence-pitch-value', Number(sentencePitch.value).toFixed(1));
+            }
+            if (sentenceVolume) {
+                sentenceVolume.value = projectData.applied_sentence_volume_db ?? 0;
+                updateLabel('sentence-volume-value', `${sentenceVolume.value} dB`);
+            }
+
             wsOriginal.load(`/project/generated/sentence_${sentenceId}.mp3`);
             wsModified.load(`/project/generated/sentence_${sentenceId}.mp3`);
 
@@ -242,6 +253,8 @@ function compileNewAudio() {
 
     const requestPayload = {
         sentence_id: parseInt(window.currentSentenceId, 10),
+        sentence_pitch_shift: parseFloat(document.getElementById('sentencePitch')?.value || '0'),
+        sentence_volume_db: parseFloat(document.getElementById('sentenceVolume')?.value || '0'),
         adjustments: adjustments
     };
 
