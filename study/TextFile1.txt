@@ -1,0 +1,23 @@
+I the div with class "workspace-input-card", inside: It has a div with class action-row.
+1) Add a Radio Button to select (Male /Female ) voice
+2) Add a Dropdown menu to select the language (English, Bangla),
+3) Addanumbe texbox to set te speecd ofteeneraed speech from text.
+These three cotrols wil bein same line. fter tha row, there has an existing button with html, this will keep intac.
+<button class="btn btn-primary" onclick="handleLiveTTS()">
+    🔊 Synthesize and Load Workspace
+</button>
+
+
+
+In the studiogtts.js file:
+In handleLiveTTS() functn, update the url:
+player.src = `/api/agent/generate-tts?text=${encodeURIComponent(textValue)}`;
+it will incude: 1)male/female 2 (english/bangla) amd speed as query parameters.
+
+
+
+In the gttsagent.py file:
+In the API endpoint, update the logic to handle these new query parameters and generate the TTS accordingly.
+@router_gttsagent.get("/generate-tts")
+async def generate_tts(text: str, voice: str = "male", language: str = "english", speed: float = 1.0):
+

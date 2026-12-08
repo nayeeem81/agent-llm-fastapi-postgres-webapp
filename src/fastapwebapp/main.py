@@ -2,14 +2,12 @@ import os
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 from starlette.middleware.sessions import SessionMiddleware
-
 from fastapwebapp.config import config
 from fastapwebapp.data.database import engine
 # Keep all structural model types anchored so SQLModel.metadata.create_all creates every table
@@ -24,9 +22,9 @@ from fastapwebapp.data.model import (
     Word,
     WordHistory,
 )
+
 from fastapwebapp.routers.api_routes import api_router
 from fastapwebapp.routers.view_routes import view_router
-
 # ==========================================================================
 # 1. ENVIRONMENT CONFIGURATION & PATH ANCHORS
 # ==========================================================================
@@ -52,7 +50,6 @@ else:
     except ImportError:
         pass
 
-
 # ==========================================================================
 # 2. D: DRIVE STORAGE CONTEXT REGISTRATION
 # ==========================================================================
@@ -60,12 +57,10 @@ GENERATED_DIR = os.path.normpath(os.path.join(config.STORAGE_ROOT, "generated"))
 IMAGE_TEXT_DIR = os.path.normpath(os.path.join(config.STORAGE_ROOT, "imageuploads"))
 CHAT_AUDIO_DIR = os.path.normpath(os.path.join(config.STORAGE_ROOT, "chat_audio"))
 
-os.makedirs(IMAGE_TEXT_DIR, exist_ok=True)
 os.makedirs(GENERATED_DIR, exist_ok=True)
+os.makedirs(IMAGE_TEXT_DIR, exist_ok=True)
 os.makedirs(CHAT_AUDIO_DIR, exist_ok=True)
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
-
-
 # ==========================================================================
 # 3. LIFECYCLE MANAGEMENT (LIFESPAN PROVISIONS)
 # ==========================================================================
@@ -95,29 +90,23 @@ async def lifespan(app: FastAPI):
 
     print("Shutting down application... disposing connections.")
     await engine.dispose()
-
-
 # ==========================================================================
 # 4. APPLICATION INITIALIZATION & ROUTING MAPS
 # ==========================================================================
 app = FastAPI(title="Modern Studio Backend", lifespan=lifespan)
-
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.SECRET_KEY,
 )
-
+# Mount static routes BEFORE including view/API routers
 # Mount external storage folders onto URL path aliases
-app.mount("/project/generated", StaticFiles(directory=GENERATED_DIR), name="d-drive-media")
 app.mount("/imageuploads", StaticFiles(directory=IMAGE_TEXT_DIR), name="d-drive-imagetext")
-
+app.mount("/project/generated", StaticFiles(directory=GENERATED_DIR), name="generated")
 # Mount package static folder (src/fastapwebapp/static)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
 # Core Router Blocks
 app.include_router(view_router)
 app.include_router(api_router, prefix="/api")
-
 
 if __name__ == "__main__":
     import uvicorn

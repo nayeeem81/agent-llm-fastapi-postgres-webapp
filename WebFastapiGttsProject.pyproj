@@ -5,8 +5,7 @@
     <ProjectGuid>5294f0e7-6d7c-4488-a3e9-b81f04c1095a</ProjectGuid>
     <ProjectHome>.</ProjectHome>
     <StartupFile>src\fastapwebapp\main.py</StartupFile>
-    <SearchPath>
-    </SearchPath>
+    <SearchPath>src</SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
     <OutputPath>.</OutputPath>
     <Name>WebFastapiGttsProject</Name>

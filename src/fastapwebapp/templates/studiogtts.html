@@ -16,6 +16,25 @@
     <div class="workspace-input-card">
         <h3>Generate Live Speech Pipeline</h3>
         <textarea id="ttsText" placeholder="Type a sentence here to analyze and cut up..."></textarea>
+        <div class="tts-options-row">
+            <fieldset class="tts-radio-options">
+                <legend>Voice</legend>
+                <label><input type="radio" name="ttsVoice" value="male" disabled> Male</label>
+                <label><input type="radio" name="ttsVoice" value="female" checked disabled> Female</label>
+            </fieldset>
+            <label class="tts-option" for="ttsLanguage">
+                Language
+                <select id="ttsLanguage" name="ttsLanguage">
+                    <option value="en">English</option>
+                    <option value="bn">Bangla</option>
+                </select>
+            </label>
+            <fieldset class="tts-radio-options">
+                <legend>Speed</legend>
+                <label><input type="radio" name="ttsSpeed" value="0.5"> Slow</label>
+                <label><input type="radio" name="ttsSpeed" value="1" checked> Normal</label>
+            </fieldset>
+        </div>
         <div class="action-row">
             <button class="btn btn-primary" onclick="handleLiveTTS()">
                 🔊 Synthesize and Load Workspace

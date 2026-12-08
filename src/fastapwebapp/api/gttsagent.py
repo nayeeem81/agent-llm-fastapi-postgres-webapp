@@ -1,45 +1,40 @@
-# api/gttsagent.py
+# src\fastapwebapp\api\gttsagent.py
 import os
 import io
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from gtts import gTTS
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
-# Database dependencies and ORM Models
-from fastapwebapp.data.database import get_db
-from fastapwebapp.data.model import Sentence, Word, Story, Chapter, AudioChapter
+from fastapwebapp.config import config
 
 router_gttsagent = APIRouter(prefix="/agent", tags=["Agent Operations"])
 
-# api/agent.py
-import io
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
-from gtts import gTTS
-
-router_gttsagent = APIRouter(prefix="/agent", tags=["Agent Operations"])
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-AUDIO_DIR = BASE_DIR / "audio_files"
-
-os.makedirs(AUDIO_DIR, exist_ok=True)
+AUDIO_DIR = config.STORAGE_ROOT / "audio_files"
+AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 @router_gttsagent.get("/generate-tts")
-async def generate_tts(text: str):
+async def generate_tts(text: str, voice: str = "male", language: str = "english", speed: float = 1.0):
     """
-    ðŸ’¡ FIX 4: Pure, high-speed text-to-speech media streaming engine block.
-    Removes database read locks to completely prevent transaction deadlocks.
+    Stream generated speech. gTTS does not support gender selection or arbitrary speed,
+    so speed values below 1 use its slow mode and other values use normal speed.
     """
     if not text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty")
+
+    if voice.lower() not in {"male", "female"}:
+        raise HTTPException(status_code=400, detail="Voice must be male or female")
+
+    language_codes = {"english": "en", "en": "en", "bangla": "bn", "bn": "bn"}
+    language_code = language_codes.get(language.lower())
+    if language_code is None:
+        raise HTTPException(status_code=400, detail="Language must be English or Bangla")
+
+    if not 0.5 <= speed <= 2.0:
+        raise HTTPException(status_code=400, detail="Speed must be between 0.5 and 2.0")
         
     try:
         mp3_fp = io.BytesIO()
-        tts = gTTS(text=text, lang='en')
+        tts = gTTS(text=text, lang=language_code, slow=speed < 1.0)
         tts.write_to_fp(mp3_fp)
         mp3_fp.seek(0)
         
@@ -62,45 +57,3 @@ async def play_audio_file(filename: str):
     return FileResponse(path=file_path, media_type=media_type)
 
 
-@router_gttsagent.get("/generate-tts")
-async def generate_tts(text: str, db: AsyncSession = Depends(get_db)):
-    """
-    Generates NEW live audio in-memory from text, streams it immediately 
-    to the HTML audio player, and saves the text baseline inside the database.
-    """
-    if not text.strip():
-        raise HTTPException(status_code=400, detail="Text cannot be empty")
-        
-    try:
-        # 1. Compile audio stream data entirely in-memory
-        mp3_fp = io.BytesIO()
-        tts = gTTS(text=text, lang='en')
-        tts.write_to_fp(mp3_fp)
-        mp3_fp.seek(0)
-        raw_audio_bytes = mp3_fp.getvalue() # Extract raw byte stream array
-
-        # 2. ðŸ’¡ OPTIONAL DB SYNC: Check if this sentence text context already exists
-        stmt = select(Sentence).where(Sentence.text_content == text)
-        res = await db.execute(stmt)
-        existing_sentence = res.scalar_one_or_none()
-
-        if not existing_sentence:
-            # Save a baseline entry so the application registers the user's input text immediately
-            new_sentence = Sentence(
-                text_content=text,
-                audio_bytes=raw_audio_bytes, # Cache raw voice bytes directly to PostgreSQL
-                mp3_file_path=None,
-                original_sentence_json=None,
-                modified_sentence_json=None
-            )
-            db.add(new_sentence)
-            # The transaction automatically flushes and commits when the route returns
-            print(f"ðŸ“„ Cached new audio stream template for text: '{text[:20]}...'")
-        else:
-            print(f"ðŸ“„ Sentence text match found in DB cache. Streaming live audio out.")
-
-        # 3. Stream the file data directly back to the HTML audio player element
-        return StreamingResponse(io.BytesIO(raw_audio_bytes), media_type="audio/mp3")
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Audio generation pipeline error: {str(e)}")

@@ -77,7 +77,11 @@ function handleLiveTTS() {
     const textValue = textInput.value;
 
     if (player) {
-        player.src = `/api/agent/generate-tts?text=${encodeURIComponent(textValue)}`;
+        const voice = document.querySelector('input[name="ttsVoice"]:checked')?.value || 'male';
+        const language = document.getElementById('ttsLanguage')?.value || 'english';
+        const speed = document.querySelector('input[name="ttsSpeed"]:checked')?.value || '1';
+        const query = new URLSearchParams({ text: textValue, voice, language, speed });
+        player.src = `/api/agent/generate-tts?${query.toString()}`;
         player.play().catch(err => console.log("Direct audio streaming interrupted:", err));
     }
 
