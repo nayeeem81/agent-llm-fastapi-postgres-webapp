@@ -11,9 +11,8 @@
     border: 1px solid rgba(255, 255, 255, 0.02);
     border-radius: 6px;
     padding: 20px;
-    text-align:center;
+    text-align: center;
 }
-
 
 .textipy-magic-lens-container {
     width: 100%;
@@ -55,7 +54,10 @@
    ========================================================================== */
 
 .textipy-floating-panel {
-    z-index: 10;
+    position: fixed;
+    top: 120px;
+    left: 120px;
+    z-index: 9999;
     color: #fff;
     background: rgba(30, 30, 30, 0.9);
     border: 2px solid #c8c8c8;
@@ -64,9 +66,10 @@
     backdrop-filter: blur(5px);
     user-select: none;
     width: 380px;
-    height: 380px;
-    max-height: 80vh;
-    max-width: 80vw;
+    height: auto;
+    max-height: 85vh;
+    max-width: 90vw;
+    overflow-y: auto;
 }
 
 .hidden {
@@ -75,13 +78,18 @@
 
 .textipy-floating-panel .floating-panel-header {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
-    padding: 12px 16px;
+    padding: 10px 14px;
     background: rgba(50, 50, 50, 0.8);
     border-bottom: 1px solid rgba(245, 196, 81, 0.3);
-    border-radius: 6px 6px 0 0;
+    border-radius: 2px 2px 0 0;
+    cursor: grab;
 }
+
+    .textipy-floating-panel .floating-panel-header:active {
+        cursor: grabbing;
+    }
 
     .textipy-floating-panel .floating-panel-header h3 {
         margin: 0;
@@ -92,6 +100,7 @@
 
 .textipy-floating-panel-content {
     padding: 16px;
+    user-select: auto;
 }
 
     .textipy-floating-panel-content .form-group {
@@ -109,23 +118,22 @@ input[type="file"] {
     border: 2px inset transparent;
 }
 
-    .textipy-floating-panel-content input[type="text"],
-    .textipy-floating-panel-content textarea {
-        width: 100%;
-        padding: 8px;
-        color: #fff;
-        background: #222;
-        border: 1px solid #555;
-        border-radius: 4px;
-        box-sizing: border-box;
-    }
+.textipy-floating-panel-content input[type="text"],
+.textipy-floating-panel-content textarea {
+    width: 100%;
+    padding: 8px;
+    color: #fff;
+    background: #222;
+    border: 1px solid #555;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
 
 .textipy-floating-panel-actions {
     display: flex;
     gap: 8px;
     margin-top: 15px;
 }
-
 
     .textipy-floating-panel-actions button {
         flex: 1;
@@ -138,18 +146,18 @@ input[type="file"] {
         font-weight: bold;
         font-size: 12px;
         transition: background 0.2s ease;
-        text-transform:uppercase;
+        text-transform: uppercase;
     }
 
         .textipy-floating-panel-actions button:hover {
             background: #0056a3;
         }
 
-    .textipy-floating-panel-actions #clear-metadata-button {
+    .textipy-floating-panel-actions #textipy-clear-metadata-button {
         background: #dc3545;
     }
 
-        .textipy-floating-panel-actions #clear-metadata-button:hover {
+        .textipy-floating-panel-actions #textipy-clear-metadata-button:hover {
             background: #c82333;
         }
 
@@ -287,7 +295,9 @@ input[type="file"] {
     margin-bottom: 10px;
 }
 
-.textipy-shape-readout, .textipy-canvas-topline, .textipy-canvas-footline
+.textipy-shape-readout,
+.textipy-canvas-topline,
+.textipy-canvas-footline,
 .textipy-canvas-frame {
     background: #f5efef;
     border-radius: 4px;
@@ -300,20 +310,20 @@ input[type="file"] {
 }
 
     /* Webkit scrollbar (Chrome, Safari, Edge) */
-.textipy-canvas-frame::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
+    .textipy-canvas-frame::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
 
-.textipy-canvas-frame::-webkit-scrollbar-track {
-    background: #333;
-    border-radius: 4px;
-}
+    .textipy-canvas-frame::-webkit-scrollbar-track {
+        background: #333;
+        border-radius: 4px;
+    }
 
-.textipy-canvas-frame::-webkit-scrollbar-thumb {
-    background: #f5c451;
-    border-radius: 4px;
-}
+    .textipy-canvas-frame::-webkit-scrollbar-thumb {
+        background: #f5c451;
+        border-radius: 4px;
+    }
 
         .textipy-canvas-frame::-webkit-scrollbar-thumb:hover {
             background: #ffd700;
@@ -382,16 +392,6 @@ canvas {
     color: #333;
     background: #fff3cd;
     border: 1px solid #ffc107;
-    border-radius: 4px;
-    font-size: 14px;
+    border-radius: 6px;
 }
 
-    .textipy-keyboard-instruction kbd {
-        margin: 0 4px;
-        padding: 3px 8px;
-        color: #fff;
-        background: #333;
-        border-radius: 3px;
-        font-family: monospace;
-        font-weight: bold;
-    }
