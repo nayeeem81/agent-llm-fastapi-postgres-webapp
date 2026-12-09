@@ -5,9 +5,11 @@ import os
 from pathlib import Path
 import uuid
 import shutil
+import re
+from io import BytesIO
 
 # Third-Party Imports
-from fastapi import File, UploadFile
+from fastapi import File, Form, UploadFile
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from starlette.middleware.sessions import SessionMiddleware		
@@ -22,6 +24,8 @@ from fastapwebapp.data.model import ImageMetadata
 from fastapwebapp.utils.image_processing import load_rgb_tensor, tensor_payload, composite_text_on_image
 
 from fastapwebapp.config import config
+from PIL import Image
+from starlette.concurrency import run_in_threadpool
 # Initialize a dedicated router for tensor operations
 router_textipyimage = APIRouter(tags=["Text Into Image - Tensor/Numpy Engine"])
 

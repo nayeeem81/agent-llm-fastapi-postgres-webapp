@@ -328,12 +328,22 @@ if (applyButton) {
     });
 }
 if (downloadButton) {
-    downloadButton.addEventListener('click', () => {
-        if (!tensor) return;
+    downloadButton.addEventListener('click', async () => {
+        const requestedName = prompt('Enter a filename for the image:', 'textipy-image.png');
+        if (requestedName === null) return;
+        if (!requestedName.trim()) {
+            alert('Enter a filename to save the image.');
+            return;
+        }
+        if (!tensor) {
+            alert('There is no image to save.');
+            return;
+        }
+
         const outputCanvas = document.createElement('canvas');
         outputCanvas.width = tensor.width;
         outputCanvas.height = tensor.height;
-        const outputContext = outputCanvas.getContext('2d', { alpha: false });
+        const outputContext = outputCanvas.getContext('2d', { alpha: true });
         const image = outputContext.createImageData(tensor.width, tensor.height);
         for (let y = 0; y < tensor.height; y++) {
             for (let x = 0; x < tensor.width; x++) {
