@@ -103,6 +103,27 @@
     user-select: auto;
 }
 
+.textipy-color-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.textipy-color-label label {
+    margin: 0;
+}
+
+.textipy-color-picker {
+    width: 30px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #777;
+    border-radius: 4px;
+    background: white;
+    cursor: pointer;
+}
+
     .textipy-floating-panel-content .form-group {
         margin-bottom: 12px;
     }

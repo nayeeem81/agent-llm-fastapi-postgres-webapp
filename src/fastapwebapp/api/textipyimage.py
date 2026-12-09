@@ -15,13 +15,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from starlette.middleware.sessions import SessionMiddleware		
 
 # Third-Party Imports
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select		
 
 # Local Application Imports
 from fastapwebapp.data.database import get_db
 from fastapwebapp.data.model import ImageMetadata
-from fastapwebapp.utils.image_processing import load_rgb_tensor, tensor_payload, composite_text_on_image
+from fastapwebapp.utils.image_processing import (
+    load_rgb_tensor,
+    tensor_payload,
+    composite_text_on_image,
+    parse_hex_color,
+)
 
 from fastapwebapp.config import config
 from PIL import Image
@@ -33,18 +38,24 @@ class ImageMetadataRequest(BaseModel):
     """Request model for saving/updating image metadata."""
     title: str
     short_brief: str
+    title_color: str = Field(default="#f5c451", pattern=r"^#[0-9a-fA-F]{6}$")
+    brief_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
 
 class ImageMetadataResponse(BaseModel):
     """Response model for image metadata retrieval."""
     id: int
     title: str
     short_brief: str
+    title_color: str = Field(default="#f5c451", pattern=r"^#[0-9a-fA-F]{6}$")
+    brief_color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
     version: int
     modified_at: datetime
 
 class BakeTextRequest(BaseModel):
     title: str
     short_brief: str
+    title_color: str = "#f5c451"
+    brief_color: str = "#ffffff"
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_IMAGE = BASE_DIR / "static" / "sample.png"
@@ -129,7 +140,9 @@ async def bake_text_to_tensor(request: Request, data: BakeTextRequest):
         baked_image_matrix = composite_text_on_image(
             image_array=raw_image_matrix,
             title=data.title,
-            short_brief=data.short_brief
+            short_brief=data.short_brief,
+            title_color=parse_hex_color(data.title_color, (245, 196, 81)),
+            brief_color=parse_hex_color(data.brief_color, (255, 255, 255)),
         )
 
         payload = tensor_payload(baked_image_matrix)

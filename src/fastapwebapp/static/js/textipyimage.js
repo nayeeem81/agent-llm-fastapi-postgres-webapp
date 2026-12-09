@@ -11,6 +11,8 @@ const floatingPanelHeader = floatingPanel ? floatingPanel.querySelector('.floati
 const closePanelButton = document.querySelector('#textipy-close-panel-button');
 const titleInput = document.querySelector('#textipy-title-input');
 const briefInput = document.querySelector('#textipy-brief-input');
+const titleColorInput = document.querySelector('#textipy-title-color');
+const briefColorInput = document.querySelector('#textipy-brief-color');
 const saveMetadataButton = document.querySelector('#textipy-save-metadata-button');
 const clearMetadataButton = document.querySelector('#textipy-clear-metadata-button');
 
@@ -246,10 +248,7 @@ async function saveMetadata() {
 
         if (response.ok) {
             const data = await response.json();
-            currentMetadata = {
-                title: data.title,
-                short_brief: data.short_brief
-            };
+            currentMetadata = { title: data.title, short_brief: data.short_brief };
             console.log('Metadata saved successfully');
         } else {
             alert('Failed to save metadata');
@@ -271,6 +270,8 @@ async function clearMetadata() {
             currentMetadata = { title: '', short_brief: '' };
             if (titleInput) titleInput.value = '';
             if (briefInput) briefInput.value = '';
+            if (titleColorInput) titleColorInput.value = '#f5c451';
+            if (briefColorInput) briefColorInput.value = '#ffffff';
             console.log('Metadata cleared');
         } else {
             alert('Failed to clear metadata');
@@ -299,7 +300,12 @@ if (applyButton) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ title, short_brief })
+            body: JSON.stringify({
+                title,
+                short_brief,
+                title_color: titleColorInput ? titleColorInput.value : '#f5c451',
+                brief_color: briefColorInput ? briefColorInput.value : '#ffffff',
+            })
             });
 
             if (!response.ok) {

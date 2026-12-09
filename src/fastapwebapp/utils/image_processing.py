@@ -92,9 +92,9 @@ def composite_text_on_image(
 	image_array: np.ndarray,
 	title: str,
 	short_brief: str,
+	title_color=(245, 196, 81),
+	brief_color=(255, 255, 255),
 	bg_color=(20, 20, 20, 0),
-	text_color=(255, 255, 255),
-	accent_color=(245, 196, 81),
 	title_line_spacing_ratio: float = 0.25,  # Tighter gap between title lines
 	brief_line_spacing_ratio: float = 0.55   # Larger gap between brief lines
 ) -> np.ndarray:
@@ -156,7 +156,7 @@ def composite_text_on_image(
 				y=y_position,
 				max_width=usable_width,
 				font=title_font,
-				fill=accent_color,
+				fill=title_color,
 				is_last_line=is_last_line
 			)
 
@@ -197,7 +197,7 @@ def composite_text_on_image(
 				y=y_position,
 				max_width=usable_width,
 				font=brief_font,
-				fill=text_color,
+				fill=brief_color,
 				is_last_line=is_last_line
 			)
 			y_position += consistent_line_height + brief_line_gap
@@ -205,6 +205,16 @@ def composite_text_on_image(
 				y_position += consistent_line_height
 
 	return np.asarray(img, dtype=np.uint8)
+
+
+def parse_hex_color(value: str, default: tuple[int, int, int]) -> tuple[int, int, int]:
+	"""Convert a #RRGGBB color to an RGB tuple, falling back on invalid input."""
+	if not isinstance(value, str) or len(value) != 7 or value[0] != "#":
+		return default
+	try:
+		return tuple(int(value[index:index + 2], 16) for index in (1, 3, 5))
+	except ValueError:
+		return default
 
 
 def get_image_data_url(image_array: np.ndarray) -> str:

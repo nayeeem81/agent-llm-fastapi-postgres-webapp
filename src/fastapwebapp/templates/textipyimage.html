@@ -33,7 +33,10 @@
 
             <div class="form-group">
 
-                <label for="textipy-title-input">Title</label>
+                <div class="textipy-color-label">
+                    <label for="textipy-title-input">Title</label>
+                    <input id="textipy-title-color" class="textipy-color-picker" type="color" value="#f5c451" aria-label="Title text color">
+                </div>
 
                 <input id="textipy-title-input" type="text" placeholder="Enter slide title" maxlength="200">
 
@@ -41,7 +44,10 @@
 
             <div class="form-group">
 
-                <label for="textipy-brief-input">Short Brief</label>
+                <div class="textipy-color-label">
+                    <label for="textipy-brief-input">Short Brief</label>
+                    <input id="textipy-brief-color" class="textipy-color-picker" type="color" value="#ffffff" aria-label="Short brief text color">
+                </div>
 
                 <textarea id="textipy-brief-input" placeholder="Enter brief description" rows="8" maxlength="500"></textarea>
 
@@ -75,7 +81,7 @@
 
         </div>
 
-        <img id="sessionImage" alt="latest updated image">
+        <img id="sessionImage" src="/static/sample.png" alt="latest updated image">
 
         <div class="textipy-shape-readout" aria-live="polite">
 
