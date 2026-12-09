@@ -140,6 +140,12 @@ async function processStoryFolders() {
 
 // Fetch saved config + pre-load existing all_folders_summary.json on page load
 async function loadCurrentConfig() {
+
+    const folderPicker = document.getElementById('folder-picker');
+    if (folderPicker) {
+        folderPicker.webkitdirectory = true;
+    }
+
     try {
         const [configRes, summaryRes] = await Promise.all([
             fetch('/api/config'),
@@ -427,6 +433,92 @@ document.addEventListener('keydown', (e) => {
         }
     }
 });
+
+function handleMediaUpload(fileList) {
+    if (!fileList || fileList.length === 0) return;
+
+    const folderInput = document.getElementById('target-story-name');
+    let targetFolder = folderInput ? folderInput.value.trim() : '';
+
+    // If user didn't type a folder name, auto-detect it from the selected folder's name
+    if (!targetFolder && fileList[0].webkitRelativePath) {
+        targetFolder = fileList[0].webkitRelativePath.split('/')[0];
+        if (folderInput) folderInput.value = targetFolder;
+    }
+
+    if (!targetFolder) {
+        setProcessStatus('error', 'Please enter a Destination Story Folder Name first.');
+        return;
+    }
+
+    // Filter supported media on the client before sending over the network
+    const allowedPattern = /\.(jpg|jpeg|png|gif|bmp|webp|mp3|wav|aac|ogg|flac|m4a|mp4|mov|avi|mkv|webm|wmv)$/i;
+    const formData = new FormData();
+    let validCount = 0;
+
+    for (const file of fileList) {
+        if (allowedPattern.test(file.name)) {
+            formData.append('files', file, file.name);
+            validCount++;
+        }
+    }
+
+    if (validCount === 0) {
+        setProcessStatus('error', 'No supported audio, video, or image files found.');
+        return;
+    }
+
+    const progressWrap = document.getElementById('upload-progress-wrap');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const progressText = document.getElementById('upload-progress-text');
+
+    progressWrap.style.display = 'block';
+    progressBar.value = 0;
+    setProcessStatus('loading', `Uploading ${validCount} media files to "${targetFolder}"...`);
+
+    // Use XMLHttpRequest for real-time upload progress percentage
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/mediascanner/upload/${encodeURIComponent(targetFolder)}`, true);
+
+    xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            progressBar.value = percent;
+            progressText.textContent = percent < 100 ? `Uploading: ${percent}%` : 'Processing media durations...';
+        }
+    };
+
+    xhr.onload = () => {
+        progressWrap.style.display = 'none';
+        // Reset file inputs so selecting the same folder again triggers onchange
+        document.getElementById('folder-picker').value = '';
+        document.getElementById('files-picker').value = '';
+
+        try {
+            const data = JSON.parse(xhr.responseText);
+            if (xhr.status >= 200 && xhr.status < 300) {
+                window.scannedStoryFolders = data.folders;
+                populateStoryDropdown(data.folders, targetFolder);
+                setProcessStatus(
+                    'success',
+                    `✓ Uploaded ${data.saved_count} files into "${data.destination_folder}".`
+                );
+            } else {
+                setProcessStatus('error', `✕ Error: ${data.detail || 'Upload failed'}`);
+            }
+        } catch (err) {
+            setProcessStatus('error', '✕ Invalid server response.');
+        }
+    };
+
+    xhr.onerror = () => {
+        progressWrap.style.display = 'none';
+        setProcessStatus('error', '✕ Network error during upload.');
+    };
+
+    xhr.send(formData);
+}
+
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', loadCurrentConfig);

@@ -11,24 +11,59 @@
 
     <!-- Configuration Panel - INSIDE fullscreen container -->
     <div id="config-panel" class="floating-panel">
+
         <div class="panel-header" id="config-header">
+
             <span>⚙️ Story Studio</span>
+
             <button type="button" id="process-story-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="processStoryFolders()">
-                ⚡ Process Story
+                ⚡ Process Latest Story
             </button>
+
         </div>
 
         <div class="panel-body">
+
+            <div class="upload-section">
+
+                <label for="target-story-name">Story Name (New):</label>
+                <input type="text" id="target-story-name" placeholder="e.g., Forest_Adventure">
+
+                <!-- Hidden inputs: one for entire folder, one for individual multi-files -->
+                <input type="file" id="folder-picker" multiple style="display: none;" onchange="handleMediaUpload(this.files)">
+                <input type="file" id="files-picker" accept="image/*,audio/*,video/*" multiple style="display: none;" onchange="handleMediaUpload(this.files)">
+
+
+                <div class="upload-btn-row">
+                    <button type="button" class="player-btn" onclick="document.getElementById('folder-picker').click()">
+                        📁 Load Folder
+                    </button>
+                    <button type="button" class="player-btn" onclick="document.getElementById('files-picker').click()">
+                        📄 Select Files
+                    </button>
+                </div>
+
+                <!-- Live Upload Progress Bar -->
+                <div id="upload-progress-wrap" style="display: none; margin-top: 8px;">
+                    <progress id="upload-progress-bar" value="0" max="100" style="width: 100%;"></progress>
+                    <small id="upload-progress-text">0%</small>
+                </div>
+            </div>
+
             <!-- Status message banner for API feedback -->
             <div id="process-story-status" class="process-story-status"></div>
 
+            <br />
+            <br />
+
             <!-- Story Selector Dropdown -->
             <div id="story-selector-group" style="display: none;">
-                <label for="story-selector">Select Story:</label>
+                <label for="story-selector">Play Story:</label>
                 <select id="story-selector" class="story-select" onchange="loadSelectedStory()">
                     <option value="">-- Choose a story --</option>
                 </select>
             </div>
+
         </div>
     </div>
 
