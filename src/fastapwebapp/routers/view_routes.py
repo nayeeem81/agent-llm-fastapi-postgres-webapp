@@ -66,15 +66,6 @@ def edit_image(request: Request):
         context={"page_title": "Edit Image"}
     )
 
-@view_router.get("/storygrid", response_class=HTMLResponse)
-def story_grid(request: Request):
-    """Serves the Story Maker interface template safely via FastAPI."""
-    return templates.TemplateResponse(
-        request=request, 
-        name="storyparagraphs.html", 
-        context={"page_title": "Make Story"}
-    )
-
 @view_router.get("/textipyimage", response_class=HTMLResponse)
 def textipy_image(request: Request):
     """Serves the TextIpy Image interface template safely via FastAPI."""
