@@ -9,15 +9,22 @@ These three cotrols wil bein same line. fter tha row, there has an existing butt
 
 
 
-In the studiogtts.js file:
-In handleLiveTTS() functn, update the url:
-player.src = `/api/agent/generate-tts?text=${encodeURIComponent(textValue)}`;
-it will incude: 1)male/female 2 (english/bangla) amd speed as query parameters.
 
-
-
-In the gttsagent.py file:
+In handleLiveTTS() functn, update the url: player.src = `/api/agent/generate-tts?text=${encodeURIComponent(textValue)}`;
+it will incude: 1)male/female 2 (english/bangla) amd speed as query parameters. In the gttsagent.py file:
 In the API endpoint, update the logic to handle these new query parameters and generate the TTS accordingly.
-@router_gttsagent.get("/generate-tts")
-async def generate_tts(text: str, voice: str = "male", language: str = "english", speed: float = 1.0):
+@router_gttsagent.get("/generate-tts") async def generate_tts(text: str, voice: str = "male", language: str = "english", speed: float = 1.0):
 
+
+Above the Individual Word Control Grid, please add two sliders (tone & volume). These sliders  will work on the entire ere sentence. If it is not changed. then over the word level the change s will apply wil be modifyingIg the sliders are changed and few words are changed, the first the ful tract will be moffied, then the individual words will and then the change  consolidate will work 
+
+
+
+
+
+
+Add a button (Resize) just before the Apply button. On click of the Resize button, check if the image is selected or not. The selected points (polygon) form a polygon. When the points are selected existing: in the polygon's  (top, left),   (top, eight),  (bottom left),  (bottom right) will form a rectangle. Any part outside the polygon but inside the rectangle will be filled with transparent color. 
+
+The boundary (border) of the rectangle will display with a thin dark color. Over the image just outside of the rectangle: Width  in ... px and height  ... px will display.  Clicking on Apply button, the selected part  of the image will be there and remain will be clipped. 
+
+A js fetch (post will go the python api will change the original tensor/NumPy object will be updated with a new (width & height). The api will return same object and the resized image will be displayed. Apply button will check, if the apply is for resize or just change color(r,g,b). On click of download a prompt will come and user will give a file name. The image will be saved in the d drive mounted folder. "D:\StudioStorage\MagicLens.  For each apply: a save operating will happen. Table name is: MagicLensOperation. The attributes are : id, r,g,b (FROM SELECTOR), SEQUENCE (STAR T FR0M 1), IMAGE NAME, WIDTH, HEIGHT, POLYGON (POINTS: COMMA SEPERATE LIKE Z,Y Z,T, AFTER EACH POINT A SPQCE WIL BE THERE. , IMAGE (BYTE ARRAY). aDD A TABLE FOR THIS.  CODE : HTML,JS, AI CSS WILL BE UPDATED.

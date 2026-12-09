@@ -16,6 +16,7 @@ from fastapwebapp.data.model import (
     Chapter,
     ChatSession,
     ImageMetadata,
+    MagicLensOperation,
     Sentence,
     SentenceHistory,
     Story,

@@ -46,10 +46,10 @@
     <Compile Include="src\fastapwebapp\utils\image_processing.py" />
     <Compile Include="src\fastapwebapp\utils\__init__.py" />
     <Compile Include="src\fastapwebapp\__init__.py" />
-    <Compile Include="tests\conftest.py" />
-    <Compile Include="tests\test_database.py" />
-    <Compile Include="tests\test_routes.py" />
-    <Compile Include="tests\__init__.py" />
+    <Compile Include="src\fastapwebapp\tests\conftest.py" />
+    <Compile Include="src\fastapwebapp\tests\test_database.py" />
+    <Compile Include="src\fastapwebapp\tests\test_routes.py" />
+    <Compile Include="src\fastapwebapp\tests\__init__.py" />
   </ItemGroup>
   <ItemGroup>
     <Content Include=".dockerignore" />
@@ -177,10 +177,10 @@
     <Content Include="study\text-disk-save-best-practice.md" />
     <Content Include="study\text-editor.md" />
     <Content Include="study\turing-llm-pytest-4Pliiers-guide-googleai-mode.pdf" />
-    <Content Include="tests\__pycache__\conftest.cpython-313-pytest-9.2.0.pyc" />
-    <Content Include="tests\__pycache__\test_database.cpython-313-pytest-9.2.0.pyc" />
-    <Content Include="tests\__pycache__\test_routes.cpython-313-pytest-9.2.0.pyc" />
-    <Content Include="tests\__pycache__\__init__.cpython-313.pyc" />
+    <Content Include="src\fastapwebapp\tests\__pycache__\conftest.cpython-313-pytest-9.2.0.pyc" />
+    <Content Include="src\fastapwebapp\tests\__pycache__\test_database.cpython-313-pytest-9.2.0.pyc" />
+    <Content Include="src\fastapwebapp\tests\__pycache__\test_routes.cpython-313-pytest-9.2.0.pyc" />
+    <Content Include="src\fastapwebapp\tests\__pycache__\__init__.cpython-313.pyc" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="src\" />
@@ -210,8 +210,8 @@
     <Folder Include="src\fastapwebapp\utils\" />
     <Folder Include="src\fastapwebapp\utils\__pycache__\" />
     <Folder Include="src\fastapwebapp\__pycache__\" />
-    <Folder Include="tests\" />
-    <Folder Include="tests\__pycache__\" />
+    <Folder Include="src\fastapwebapp\tests\" />
+    <Folder Include="src\fastapwebapp\tests\__pycache__\" />
     <Folder Include="study\" />
   </ItemGroup>
   <ItemGroup>

@@ -1,7 +1,7 @@
 # data/model.py
 from datetime import datetime, timezone
 from typing import List, Optional
-from sqlmodel import SQLModel, Field, Relationship, Column, String 
+from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import String, Text, LargeBinary, Column
 from sqlalchemy.dialects.postgresql import JSONB 
 
@@ -172,6 +172,21 @@ class ImageMetadata(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     modified_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     modified_by: Optional[str] = Field(default=None, max_length=100)
+
+
+class MagicLensOperation(SQLModel, table=True):
+    __tablename__ = "MagicLensOperation"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    r: int = Field(nullable=False)
+    g: int = Field(nullable=False)
+    b: int = Field(nullable=False)
+    sequence: int = Field(nullable=False, index=True)
+    image_name: str = Field(sa_column=Column(String(255), nullable=False, index=True))
+    width: int = Field(nullable=False)
+    height: int = Field(nullable=False)
+    polygon: str = Field(sa_column=Column(Text, nullable=False))
+    image: bytes = Field(sa_column=Column(LargeBinary, nullable=False))
 
 
 # =====================================================================

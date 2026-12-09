@@ -1,6 +1,6 @@
 const canvas = document.querySelector('#tensor-canvas');
 const selectionCanvas = document.querySelector('#selection-canvas');
-const context = canvas.getContext('2d', { alpha: false });
+const context = canvas.getContext('2d', { alpha: true });
 const selectionContext = selectionCanvas.getContext('2d');
 const shape = document.querySelector('#shape');
 const position = document.querySelector('#pixel-position');
@@ -8,6 +8,7 @@ const pixelValues = document.querySelector('#pixel-values');
 const downloadButton = document.querySelector('#download-button');
 const imageUpload = document.querySelector('#image-upload');
 const imageName = document.querySelector('#image-name');
+const operationStatus = document.querySelector('#operation-status');
 const controls = [
     document.querySelector('#red-control'),
     document.querySelector('#green-control'),
@@ -26,9 +27,11 @@ const outputs = [
 let tensor;
 let originalTensor;
 let tensorStack = [];
+let originalTensorStack = [];
 let dots = [];
 let selectedPolygon = null;
 let selectionSource = 'latest';
+let pendingResize = null;
 const floatingPanel = document.querySelector('#floating-panel');
 const closePanelButton = document.querySelector('#close-panel-button');
 const titleInput = document.querySelector('#title-input');
@@ -40,6 +43,7 @@ const textOverlayContext = textOverlayCanvas.getContext('2d');
 
 let currentMetadata = { title: '', short_brief: '' };
 
+
 function clamp(value) {
     return Math.max(0, Math.min(255, value));
 }
@@ -48,17 +52,38 @@ function pixelIsSelected(x, y) {
     return !selectedPolygon || isPointInPolygon({ x, y }, selectedPolygon);
 }
 
+function displayPixel(x, y) {
+    const latest = tensor.pixels[y][x];
+    if (!selectedPolygon || !pixelIsSelected(x, y) || selectionSource === 'latest') {
+        return latest;
+    }
+    return originalTensor.pixels[y][x];
+}
+
+function displayAlpha(x, y) {
+    if (!tensor.alpha) return 255;
+    const latest = tensor.alpha[y][x];
+    if (!selectedPolygon || !pixelIsSelected(x, y) || selectionSource === 'latest') {
+        return latest;
+    }
+    return originalTensor.alpha ? originalTensor.alpha[y][x] : 255;
+}
+
 function cloneTensor(source) {
     return {
         width: source.width,
         height: source.height,
         channels: [...source.channels],
         pixels: source.pixels.map((row) => row.map((pixel) => [...pixel])),
+        alpha: source.alpha
+            ? source.alpha.map((row) => [...row])
+            : Array.from({ length: source.height }, () => Array(source.width).fill(255)),
     };
 }
 
 function setTensorStack(initialTensor) {
     originalTensor = cloneTensor(initialTensor);
+    originalTensorStack = [cloneTensor(initialTensor)];
     tensorStack = [cloneTensor(initialTensor)];
     tensor = tensorStack[0];
     updateTensorReadout();
@@ -99,7 +124,7 @@ function render() {
             image.data[index] = clamp(source[0] + offsets[0]);
             image.data[index + 1] = clamp(source[1] + offsets[1]);
             image.data[index + 2] = clamp(source[2] + offsets[2]);
-            image.data[index + 3] = 255;
+            image.data[index + 3] = displayAlpha(x, y);
         }
     }
 
@@ -107,9 +132,6 @@ function render() {
 
     // Now this will render perfectly aligned nodes on top!
     drawSelection();
-
-    // Render text overlay with title and brief
-    renderTextOverlay();
 }
 
 
@@ -147,6 +169,26 @@ function isPointInPolygon(point, polygon) {
 
 function drawSelection() {
     selectionContext.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
+    if (pendingResize) {
+        const { left, top, width, height } = pendingResize;
+        selectionContext.save();
+        selectionContext.strokeStyle = '#04334a';
+        selectionContext.lineWidth = 3;
+        selectionContext.strokeRect(left + 0.5, top + 0.5, width - 1, height - 1);
+
+        const label = `Width ${width} px  Height ${height} px`;
+        selectionContext.font = '12px Arial';
+        const labelWidth = selectionContext.measureText(label).width + 10;
+        const labelHeight = 20;
+        const labelX = Math.max(0, Math.min(selectionCanvas.width - labelWidth, left));
+        const labelY = top >= labelHeight ? top - labelHeight : Math.min(selectionCanvas.height - labelHeight, top + 2);
+        selectionContext.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        selectionContext.fillRect(labelX, labelY, labelWidth, labelHeight);
+        selectionContext.fillStyle = '#04334a';
+        selectionContext.textBaseline = 'middle';
+        selectionContext.fillText(label, labelX + 5, labelY + labelHeight / 2);
+        selectionContext.restore();
+    }
     if (!dots.length) return;
 
     selectionContext.save();
@@ -169,7 +211,7 @@ function drawSelection() {
         selectionContext.arc(dot.x, dot.y, Math.max(2.5, tensor.width / 180), 0, Math.PI * 2);
         selectionContext.fill();
         selectionContext.lineWidth = 2;
-        selectionContext.strokeStyle = '#202426';
+        selectionContext.strokeStyle = '#04334a';
         selectionContext.stroke();
     });
     selectionContext.restore();
@@ -219,17 +261,21 @@ function readImageAsTensor(file) {
             sourceContext.drawImage(image, 0, 0);
             const pixels = sourceContext.getImageData(0, 0, image.naturalWidth, image.naturalHeight).data;
             const tensorPixels = [];
+            const tensorAlpha = [];
 
             for (let y = 0; y < image.naturalHeight; y += 1) {
                 const row = [];
+                const alphaRow = [];
                 for (let x = 0; x < image.naturalWidth; x += 1) {
                     const index = (y * image.naturalWidth + x) * 4;
                     row.push([pixels[index], pixels[index + 1], pixels[index + 2]]);
+                    alphaRow.push(pixels[index + 3]);
                 }
                 tensorPixels.push(row);
+                tensorAlpha.push(alphaRow);
             }
             URL.revokeObjectURL(objectUrl);
-            resolve({ width: image.naturalWidth, height: image.naturalHeight, channels: ['r', 'g', 'b'], pixels: tensorPixels });
+            resolve({ width: image.naturalWidth, height: image.naturalHeight, channels: ['r', 'g', 'b'], pixels: tensorPixels, alpha: tensorAlpha });
         };
         image.onerror = () => {
             URL.revokeObjectURL(objectUrl);
@@ -268,31 +314,6 @@ selectionCanvas.addEventListener('click', (event) => {
 });
 
 
-downloadButton.addEventListener('click', () => {
-    if (!tensor) return;
-    const outputCanvas = document.createElement('canvas');
-    outputCanvas.width = tensor.width;
-    outputCanvas.height = tensor.height;
-    const outputContext = outputCanvas.getContext('2d', { alpha: false });
-    const image = outputContext.createImageData(tensor.width, tensor.height);
-    tensor.pixels.forEach((row, y) => row.forEach((pixel, x) => {
-        const index = (y * tensor.width + x) * 4;
-        image.data[index] = pixel[0];
-        image.data[index + 1] = pixel[1];
-        image.data[index + 2] = pixel[2];
-        image.data[index + 3] = 255;
-    }));
-    outputContext.putImageData(image, 0, 0);
-    outputCanvas.toBlob((blob) => {
-        if (!blob) return;
-        const link = document.createElement('a');
-        link.download = 'tensor-lens-adjusted.png';
-        link.href = URL.createObjectURL(blob);
-        link.click();
-        URL.revokeObjectURL(link.href);
-    }, 'image/png');
-});
-
 document.querySelector('#upload-button').addEventListener('click', () => imageUpload.click());
 imageUpload.addEventListener('change', async () => {
     const [file] = imageUpload.files;
@@ -305,6 +326,7 @@ imageUpload.addEventListener('change', async () => {
         selectionCanvas.height = tensor.height;
         dots = [];
         selectedPolygon = null;
+        pendingResize = null;
         selectionSource = 'latest';
         imageName.textContent = file.name;
         render();
@@ -330,39 +352,130 @@ document.querySelector('#create-original-selection-button').addEventListener('cl
 document.querySelector('#clear-selection-button').addEventListener('click', () => {
     dots = [];
     selectedPolygon = null;
+    pendingResize = null;
     selectionSource = 'latest';
     render();
 });
 
-document.querySelector('#update-button').addEventListener('click', () => {
-    if (!tensor) return;
-    const offsets = controls.map((control) => Number(control.value));
-    const nextTensor = cloneTensor(tensor);
-
-    for (let y = 0; y < nextTensor.height; y += 1) {
-        for (let x = 0; x < nextTensor.width; x += 1) {
-            if (!pixelIsSelected(x, y)) continue;
-            const source = selectionSource === 'original'
-                ? originalTensor.pixels[y][x]
-                : tensor.pixels[y][x];
-            nextTensor.pixels[y][x] = source.map((value, index) => clamp(value + offsets[index]));
-        }
+document.querySelector('#resize-button').addEventListener('click', () => {
+    if (!tensor || !selectedPolygon || selectedPolygon.length < 3) {
+        alert('Select an image and create a polygon selection before resizing.');
+        return;
     }
 
-    tensorStack.push(nextTensor);
-    tensor = nextTensor;
-    updateTensorReadout();
-    controls.forEach((control) => { control.value = 0; });
-    syncNumberControls();
-    dots = [];
-    selectedPolygon = null;
-    selectionSource = 'latest';
+    const left = Math.max(0, Math.floor(Math.min(...selectedPolygon.map((point) => point.x))));
+    const top = Math.max(0, Math.floor(Math.min(...selectedPolygon.map((point) => point.y))));
+    const right = Math.min(tensor.width - 1, Math.ceil(Math.max(...selectedPolygon.map((point) => point.x))));
+    const bottom = Math.min(tensor.height - 1, Math.ceil(Math.max(...selectedPolygon.map((point) => point.y))));
+    const width = right - left + 1;
+    const height = bottom - top + 1;
+
+    if (width <= 0 || height <= 0) {
+        alert('The selected polygon is outside the image bounds.');
+        return;
+    }
+
+    pendingResize = { left, top, width, height };
     render();
 });
+
+document.querySelector('#update-button').addEventListener('click', async () => {
+    if (!tensor) return;
+    const offsets = controls.map((control) => Number(control.value));
+
+    if (pendingResize && selectedPolygon) {
+        const { left, top, width, height } = pendingResize;
+        const sourceTensor = selectionSource === 'original' ? originalTensor : tensor;
+        try {
+            const response = await fetch('/api/tensor/apply', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    width: tensor.width,
+                    height: tensor.height,
+                    pixels: sourceTensor.pixels,
+                    alpha: sourceTensor.alpha,
+                    polygon: selectedPolygon,
+                    resize: true,
+                    offsets,
+                    image_name: imageName.textContent || 'uploaded-image.png',
+                }),
+            });
+            const resizedTensor = await response.json();
+            if (!response.ok) throw new Error(resizedTensor.detail || 'Resize request failed');
+
+            const nextTensor = {
+                ...resizedTensor,
+                channels: [...resizedTensor.channels],
+            };
+            tensorStack.push(nextTensor);
+            originalTensorStack.push(cloneTensor(nextTensor));
+            tensor = nextTensor;
+            originalTensor = cloneTensor(nextTensor);
+            operationStatus.textContent = `Saved operation ${resizedTensor.sequence}`;
+        } catch (error) {
+            alert(`Could not resize image: ${error.message}`);
+            return;
+        }
+
+        canvas.width = tensor.width;
+        canvas.height = tensor.height;
+        selectionCanvas.width = tensor.width;
+        selectionCanvas.height = tensor.height;
+        pendingResize = null;
+        dots = [];
+        selectedPolygon = null;
+        selectionSource = 'latest';
+        updateTensorReadout();
+        controls.forEach((control) => { control.value = 0; });
+        syncNumberControls();
+        render();
+        return;
+    }
+
+    try {
+        const sourceTensor = selectionSource === 'original' ? originalTensor : tensor;
+        const response = await fetch('/api/tensor/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                width: tensor.width,
+                height: tensor.height,
+                pixels: sourceTensor.pixels,
+                alpha: sourceTensor.alpha,
+                polygon: selectedPolygon,
+                resize: false,
+                offsets,
+                image_name: imageName.textContent || 'uploaded-image.png',
+            }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.detail || 'Apply request failed');
+
+        const nextTensor = { ...result, channels: [...tensor.channels] };
+        tensorStack.push(nextTensor);
+        originalTensorStack.push(cloneTensor(originalTensor));
+        tensor = nextTensor;
+        operationStatus.textContent = `Saved operation ${result.sequence}`;
+        updateTensorReadout();
+        controls.forEach((control) => { control.value = 0; });
+        syncNumberControls();
+        dots = [];
+        selectedPolygon = null;
+        selectionSource = 'latest';
+        render();
+    } catch (error) {
+        alert(`Could not apply changes: ${error.message}`);
+    }
+});
+
 document.querySelector('#undo-button').addEventListener('click', () => {
     if (tensorStack.length <= 1) return;
+    pendingResize = null;
     tensorStack.pop();
+    originalTensorStack.pop();
     tensor = tensorStack[tensorStack.length - 1];
+    originalTensor = originalTensorStack[originalTensorStack.length - 1];
     controls.forEach((control) => { control.value = 0; });
     syncNumberControls();
     dots = [];
@@ -371,204 +484,19 @@ document.querySelector('#undo-button').addEventListener('click', () => {
     updateTensorReadout();
     render();
 });
+
 document.querySelector('#reset-button').addEventListener('click', () => {
     controls.forEach((control) => { control.value = 0; });
     syncNumberControls();
     render();
 });
+
 loadTensor().catch((error) => {
     shape.textContent = 'Tensor unavailable';
     position.textContent = error.message;
 });
 
-// ====================================================================
-// FLOATING PANEL AND TEXT OVERLAY FUNCTIONALITY
-// ====================================================================
 
-
-// Load existing metadata on page load
-async function loadCurrentMetadata() {
-    try {
-        const response = await fetch('/api/metadata/current');
-        if (response.ok && response.status !== 204) {
-            const data = await response.json();
-            if (data) {
-                currentMetadata = {
-                    title: data.title || '',
-                    short_brief: data.short_brief || ''
-                };
-                titleInput.value = currentMetadata.title;
-                briefInput.value = currentMetadata.short_brief;
-                renderTextOverlay();
-            }
-        }
-    } catch (error) {
-        console.error('Failed to load metadata:', error);
-    }
-}
-
-// Save or update metadata
-async function saveMetadata() {
-    const title = titleInput.value.trim();
-    const short_brief = briefInput.value.trim();
-
-    try {
-        const response = await fetch('/api/metadata/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, short_brief })
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-            currentMetadata = {
-                title: data.title,
-                short_brief: data.short_brief
-            };
-            renderTextOverlay();
-            console.log('Metadata saved successfully');
-        } else {
-            alert('Failed to save metadata');
-        }
-    } catch (error) {
-        console.error('Metadata save error:', error);
-        alert('Error saving metadata: ' + error.message);
-    }
-}
-
-// Clear metadata
-async function clearMetadata() {
-    try {
-        const response = await fetch('/api/metadata/clear', { method: 'POST' });
-
-        if (response.ok) {
-            currentMetadata = { title: '', short_brief: '' };
-            titleInput.value = '';
-            briefInput.value = '';
-            renderTextOverlay();
-            console.log('Metadata cleared');
-        } else {
-            alert('Failed to clear metadata');
-        }
-    } catch (error) {
-        console.error('Metadata clear error:', error);
-        alert('Error clearing metadata: ' + error.message);
-    }
-}
-
-// Render text overlay on canvas
-function renderTextOverlay() {
-    if (!tensor) return;
-
-    textOverlayCanvas.width = canvas.width;
-    textOverlayCanvas.height = canvas.height;
-
-    if (!currentMetadata.title && !currentMetadata.short_brief) {
-        textOverlayContext.clearRect(0, 0, textOverlayCanvas.width, textOverlayCanvas.height);
-        return;
-    }
-
-    // Clear canvas
-    textOverlayContext.clearRect(0, 0, textOverlayCanvas.width, textOverlayCanvas.height);
-
-    const width = textOverlayCanvas.width;
-    const height = textOverlayCanvas.height;
-    const marginX = Math.max(20, width / 20);
-    const marginY = Math.max(40, height / 12);  // Increased top padding
-
-    // Calculate font sizes based on canvas dimensions
-    const titleFontSize = Math.max(24, Math.floor(height / 12));
-    const briefFontSize = Math.max(16, Math.floor(height / 18));
-
-    textOverlayContext.save();
-
-    let yPos = marginY;
-
-    // Draw title
-    if (currentMetadata.title) {
-        textOverlayContext.font = `bold ${titleFontSize}px Arial`;
-        textOverlayContext.fillStyle = '#f5c451';
-        textOverlayContext.shadowColor = 'rgba(0, 0, 0, 0.7)';
-        textOverlayContext.shadowBlur = 8;
-        textOverlayContext.shadowOffsetX = 2;
-        textOverlayContext.shadowOffsetY = 2;
-        textOverlayContext.fillText(currentMetadata.title, marginX, yPos);
-        yPos += titleFontSize + 32;  // Increased gap before brief
-        textOverlayContext.shadowColor = 'transparent';
-    }
-
-    // Draw short brief
-    if (currentMetadata.short_brief) {
-        textOverlayContext.font = `${briefFontSize}px Arial`;
-        textOverlayContext.fillStyle = '#ffffff';
-        textOverlayContext.shadowColor = 'rgba(0, 0, 0, 0.7)';
-        textOverlayContext.shadowBlur = 6;
-        textOverlayContext.shadowOffsetX = 1;
-        textOverlayContext.shadowOffsetY = 1;
-
-        const maxWidth = width - (2 * marginX);
-        const lineHeight = briefFontSize + 12;  // Increased line height for better spacing
-        const lines = wrapText(currentMetadata.short_brief, maxWidth, briefFontSize);
-
-        lines.forEach((line) => {
-            textOverlayContext.fillText(line, marginX, yPos);
-            yPos += lineHeight;
-        });
-    }
-
-    textOverlayContext.restore();
-}
-
-// Helper function to wrap text and handle line breaks
-function wrapText(text, maxWidth, fontSize) {
-    const canvas_temp = document.createElement('canvas');
-    const ctx_temp = canvas_temp.getContext('2d');
-    ctx_temp.font = `${fontSize}px Arial`;
-
-    // Split by line breaks first (\n)
-    const paragraphs = text.split('\n');
-    const lines = [];
-
-    paragraphs.forEach((paragraph) => {
-        if (!paragraph.trim()) {
-            // Empty line - add empty line for spacing
-            lines.push('');
-            return;
-        }
-
-        const words = paragraph.split(' ');
-        let currentLine = '';
-
-        words.forEach((word) => {
-            const testLine = currentLine + (currentLine ? ' ' : '') + word;
-            const metrics = ctx_temp.measureText(testLine);
-
-            if (metrics.width > maxWidth && currentLine) {
-                lines.push(currentLine);
-                currentLine = word;
-            } else {
-                currentLine = testLine;
-            }
-        });
-
-        if (currentLine) {
-            lines.push(currentLine);
-        }
-    });
-
-    return lines;
-}
-
-// Toggle floating panel with T key
-document.addEventListener('keydown', (event) => {
-    // Only toggle if not typing in an input or textarea
-    if (event.key.toLowerCase() === 't' && 
-        document.activeElement !== titleInput && 
-        document.activeElement !== briefInput) {
-        event.preventDefault();
-        floatingPanel.style.display = floatingPanel.style.display === 'none' ? 'block' : 'none';
-    }
-});
 
 // Close panel button
 closePanelButton.addEventListener('click', () => {
@@ -576,7 +504,7 @@ closePanelButton.addEventListener('click', () => {
 });
 
 // Save metadata button
-saveMetadataButton.addEventListener('click', saveMetadata);
+//saveMetadataButton.addEventsaveMetadataListener('click', );
 
 // Clear metadata button
 clearMetadataButton.addEventListener('click', async () => {
@@ -585,42 +513,41 @@ clearMetadataButton.addEventListener('click', async () => {
     }
 });
 
-// Update text overlay when inputs change
-titleInput.addEventListener('change', renderTextOverlay);
-briefInput.addEventListener('change', renderTextOverlay);
-
-// Download button modification to include text overlay
-const originalDownloadButton = downloadButton;
 downloadButton.addEventListener('click', async () => {
+    const requestedName = prompt('Enter a filename for the image:', 'magiclens-image.png');
+    if (requestedName === null) return;
+    if (!tensor) {
+        alert('There is no image to save.');
+        return;
+    }
+    if (!requestedName.trim()) {
+        alert('Enter a filename to save the image.');
+        return;
+    }
+
     try {
-        // Create a composite canvas with both the image and text
         const compositeCanvas = document.createElement('canvas');
         compositeCanvas.width = canvas.width;
         compositeCanvas.height = canvas.height;
         const compositeCtx = compositeCanvas.getContext('2d');
 
-        // Draw the main image
         compositeCtx.drawImage(canvas, 0, 0);
-
-        // Draw the text overlay
         compositeCtx.drawImage(textOverlayCanvas, 0, 0);
-
-        // Download the composite image
-        compositeCanvas.toBlob((blob) => {
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `image_with_text_${Date.now()}.png`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-        }, 'image/png');
+        const blob = await new Promise((resolve, reject) => {
+            compositeCanvas.toBlob((result) => result ? resolve(result) : reject(new Error('PNG encoding failed')), 'image/png');
+        });
+        const formData = new FormData();
+        formData.append('filename', requestedName);
+        formData.append('image', blob, 'image.png');
+        const response = await fetch('/api/tensor/save', { method: 'POST', body: formData });
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.detail || 'Image save failed');
+        }
+        const result = await response.json();
+        alert(`Image saved to ${result.path}`);
     } catch (error) {
         console.error('Download error:', error);
-        alert('Error downloading image: ' + error.message);
+        alert('Error saving image: ' + error.message);
     }
 });
-
-// Load metadata and render overlay on initial load
-loadCurrentMetadata();

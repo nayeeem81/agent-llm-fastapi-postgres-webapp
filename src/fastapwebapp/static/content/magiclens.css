@@ -202,8 +202,15 @@
 
 .download-wrap {
     display: flex;
+    align-items: center;
     gap: 10px;
     margin-top: 6px;
+}
+
+.operation-status {
+    color: #333;
+    font-size: 12px;
+    white-space: nowrap;
 }
 
 .custom-btn {
