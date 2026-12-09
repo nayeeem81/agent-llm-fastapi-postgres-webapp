@@ -317,8 +317,8 @@ if (applyButton) {
             applyButton.disabled = false;
             applyButton.innerHTML = originalText;
             console.log('Tensor updated from backend engine cleanly.');
-            if (titleInput) titleInput.value = '';
-            if (briefInput) briefInput.value = '';
+            //if (titleInput) titleInput.value = '';
+            //if (briefInput) briefInput.value = '';
         } catch (error) {
             console.error('Tensor apply modification error:', error);
             alert('Error updating image tensor from backend: ' + error.message);
