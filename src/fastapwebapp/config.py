@@ -20,6 +20,12 @@ class AppConfig:
     DB_NAME = os.getenv("DB_NAME", "gttstunevolume_db")
 
     @property
+    def STORIES_DIR(self) -> Path:
+        folder = self.STORAGE_ROOT / "Stories"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    @property
     def CHAT_AUDIO_DIR(self) -> Path:
         folder = self.STORAGE_ROOT / "CHAT_AUDIO"
         folder.mkdir(parents=True, exist_ok=True)

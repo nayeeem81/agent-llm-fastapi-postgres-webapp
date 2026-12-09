@@ -1,68 +1,209 @@
 let images = [];
+let imageDurationsMs = []; // Stores exact millisecond duration per slide
 let currentIdx = 0;
 const slides = [document.getElementById('slide1'), document.getElementById('slide2')];
 let activeSlideIdx = 0;
-let slideshowInterval = null;
+let slideshowTimeout = null;
 
 // MP3 Playlist state
 let mp3Playlist = [];
 let currentTrackIdx = 0;
 let isPlaylistMode = false;
 
+// Scanned story folders state
+window.scannedStoryFolders = [];
+
 const audioElement = document.getElementById('audio-element');
 
-// Fetch current saved state configurations on load
-async function loadCurrentConfig() {
-    try {
-        const res = await fetch('/api/config');
-        const config = await res.json();
-        if (config.image_folder) document.getElementById('img-path-input').value = config.image_folder;
-        if (config.mp3_folder_path) document.getElementById('mp3-path-input').value = config.mp3_folder_path;
+// ==========================================================================
+// Story Scanner & Dropdown Selection
+// ==========================================================================
+function setProcessStatus(type, message) {
+    const statusBox = document.getElementById('process-story-status');
+    if (!statusBox) return;
 
-        if (config.image_folder || config.mp3_folder_path) {
-            initializeMedia();
-        }
-    } catch (err) {
-        console.error('Failed to load config:', err.message);
-    }
+    statusBox.className = `process-story-status is-visible status-${type}`;
+    statusBox.textContent = message;
 }
 
-// Post new folder layouts to FastAPI
-async function savePaths() {
-    const image_folder = document.getElementById('img-path-input').value;
-    const mp3_folder_path = document.getElementById('mp3-path-input').value;
+function getActiveStoryFolder() {
+    const select = document.getElementById('story-selector');
+    if (!select || select.value === '' || !window.scannedStoryFolders) return null;
+    return window.scannedStoryFolders[parseInt(select.value, 10)] || null;
+}
 
-    try {
-        const response = await fetch('/api/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image_folder, mp3_folder_path })
-        });
+function populateStoryDropdown(folders, activeFolderPath = '') {
+    const group = document.getElementById('story-selector-group');
+    const select = document.getElementById('story-selector');
+    if (!group || !select) return;
 
-        if (response.ok) {
-            alert("Paths initialized successfully!");
+    select.innerHTML = '<option value="">-- Choose a story --</option>';
+
+    let matchedIndex = -1;
+    const normalizedActive = activeFolderPath.replace(/\\/g, '/').toLowerCase();
+
+    folders.forEach((folder, index) => {
+        const imgCount = folder.Files.filter(f => f.ItemType === 'Image').length;
+        const audioCount = folder.Files.filter(f => f.ItemType === 'Audio').length;
+
+        const option = document.createElement('option');
+        option.value = index;
+        option.textContent = `${folder.StoryName} (${imgCount} imgs, ${audioCount} audio)`;
+        select.appendChild(option);
+
+        if (normalizedActive && normalizedActive.endsWith('/' + folder.FolderName.toLowerCase())) {
+            matchedIndex = index;
+        }
+    });
+
+    group.style.display = folders.length > 0 ? 'block' : 'none';
+
+    if (folders.length > 0) {
+        if (matchedIndex !== -1) {
+            select.value = String(matchedIndex);
             initializeMedia();
         } else {
-            const errData = await response.json();
-            alert("Error: " + errData.detail);
+            select.value = '0';
+            loadSelectedStory();
         }
-    } catch (err) {
-        alert("Failed to connect to API: " + err.message);
     }
 }
 
-// Folder selection handlers
-function selectImageFolder() {
-    document.getElementById('img-folder-input').click();
+async function loadSelectedStory() {
+    const folder = getActiveStoryFolder();
+    if (!folder) return;
+
+    try {
+        const res = await fetch('/api/select-story', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folder_name: folder.FolderName })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.detail || 'Failed to select story folder.');
+        }
+
+        await initializeMedia();
+
+        const storyImages = folder.Files.filter(f => f.ItemType === 'Image');
+        const storyAudios = folder.Files.filter(f => f.ItemType === 'Audio');
+        const perSlideSec = imageDurationsMs.length > 0 ? (imageDurationsMs[0] / 1000).toFixed(1) : '5.0';
+
+        setProcessStatus(
+            'success',
+            `Loaded "${folder.StoryName}" (${storyImages.length} imgs @ ~${perSlideSec}s/slide, ${storyAudios.length} tracks).`
+        );
+    } catch (err) {
+        console.error('Load Story Error:', err);
+        setProcessStatus('error', `✕ Error: ${err.message}`);
+    }
 }
 
-function selectMp3Folder() {
-    document.getElementById('mp3-folder-input').click();
+async function processStoryFolders() {
+    const btn = document.getElementById('process-story-btn');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Processing...';
+    setProcessStatus('loading', 'Scanning Stories folder & generating JSON...');
+
+    try {
+        const response = await fetch('/api/mediascanner/scan', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ output_filename: 'all_folders_summary.json' })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || 'Failed to process stories.');
+        }
+
+        window.scannedStoryFolders = data.folders;
+        populateStoryDropdown(data.folders);
+
+        setProcessStatus(
+            'success',
+            `✓ Processed ${data.total_folders} stories (${data.total_files} files).`
+        );
+    } catch (error) {
+        console.error('Process Story Error:', error);
+        setProcessStatus('error', `✕ Error: ${error.message}`);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Process Story';
+    }
+}
+
+// Fetch saved config + pre-load existing all_folders_summary.json on page load
+async function loadCurrentConfig() {
+    try {
+        const [configRes, summaryRes] = await Promise.all([
+            fetch('/api/config'),
+            fetch('/api/mediascanner/summary', { cache: 'no-store' })
+        ]);
+
+        const config = configRes.ok ? await configRes.json() : {};
+        const summary = summaryRes.ok ? await summaryRes.json() : { folders: [] };
+
+        if (summary.folders && summary.folders.length > 0) {
+            window.scannedStoryFolders = summary.folders;
+            populateStoryDropdown(summary.folders, config.image_folder || '');
+        } else if (config.image_folder || config.mp3_folder_path) {
+            await initializeMedia();
+        }
+    } catch (err) {
+        console.error('Failed to load initial config or summary:', err.message);
+    }
+}
+
+// ==========================================================================
+// Dynamic Slide Duration Calculation & Slideshow Engine
+// ==========================================================================
+function computeSlideTiming(imageFilenames, activeFolder) {
+    const DEFAULT_MS = 5000;
+    const MIN_SLIDE_MS = 2000;
+
+    if (!activeFolder || !Array.isArray(activeFolder.Files) || imageFilenames.length === 0) {
+        return imageFilenames.map(() => DEFAULT_MS);
+    }
+
+    // Sum total audio StoryPlayDuration (fallback to Duration) across the story
+    const audioFiles = activeFolder.Files.filter(f => f.ItemType === 'Audio');
+    const totalAudioSec = audioFiles.reduce((sum, item) => {
+        const sec = Number(item.StoryPlayDuration) > 0 ? Number(item.StoryPlayDuration) : Number(item.Duration) || 0;
+        return sum + sec;
+    }, 0);
+
+    // Evenly distribute total story audio duration across all slides
+    const evenSplitMs = totalAudioSec > 0
+        ? Math.max(MIN_SLIDE_MS, Math.round((totalAudioSec / imageFilenames.length) * 1000))
+        : DEFAULT_MS;
+
+    // Map each image to its explicit StoryPlayDuration if set, otherwise use evenSplitMs
+    const imageMetaMap = new Map();
+    activeFolder.Files
+        .filter(f => f.ItemType === 'Image')
+        .forEach(item => imageMetaMap.set(item.FileName, item));
+
+    return imageFilenames.map(filename => {
+        const meta = imageMetaMap.get(filename);
+        if (meta && Number(meta.StoryPlayDuration) > 0) {
+            return Math.max(MIN_SLIDE_MS, Math.round(Number(meta.StoryPlayDuration) * 1000));
+        }
+        return evenSplitMs;
+    });
 }
 
 async function initializeMedia() {
-    // Stop existing timeline loop if active
-    if (slideshowInterval) clearInterval(slideshowInterval);
+    // Clear any pending slide transition timer
+    if (slideshowTimeout) {
+        clearTimeout(slideshowTimeout);
+        slideshowTimeout = null;
+    }
 
     // Stop audio playback
     audioElement.pause();
@@ -72,28 +213,72 @@ async function initializeMedia() {
     document.getElementById('floating-player').style.display = 'block';
     await loadMp3Playlist();
 
-    // 2. Fetch and initialize image slideshow
+    // 2. Fetch images and calculate dynamic per-slide durations
     try {
         const response = await fetch('/api/images');
         const data = await response.json();
-        images = data.images || [];
+        const fetchedImages = data.images || [];
+        const activeFolder = getActiveStoryFolder();
 
-        if (images.length > 0) {
-            // Fisher-Yates shuffle
-            for (let i = images.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [images[i], images[j]] = [images[j], images[i]];
+        if (fetchedImages.length > 0) {
+            // Sort by StoryOrder if defined (> 0), otherwise preserve alphabetical order
+            if (activeFolder && Array.isArray(activeFolder.Files)) {
+                const orderMap = new Map();
+                activeFolder.Files
+                    .filter(f => f.ItemType === 'Image')
+                    .forEach(item => orderMap.set(item.FileName, Number(item.StoryOrder) || 0));
+
+                const hasCustomOrder = Array.from(orderMap.values()).some(v => v > 0);
+                if (hasCustomOrder) {
+                    fetchedImages.sort((a, b) => (orderMap.get(a) || 9999) - (orderMap.get(b) || 9999));
+                }
             }
+
+            images = fetchedImages;
+            imageDurationsMs = computeSlideTiming(images, activeFolder);
             currentIdx = 0;
-            changeImage();
-            slideshowInterval = setInterval(changeImage, 5000);
+
+            scheduleNextSlide();
+        } else {
+            images = [];
+            imageDurationsMs = [];
+            slides.forEach(s => {
+                s.style.backgroundImage = '';
+                s.classList.remove('active');
+            });
         }
     } catch (err) {
-        console.error("Error loading images:", err.message);
+        console.error('Error loading images:', err.message);
     }
 }
 
-// Load MP3 playlist from configured folder
+function scheduleNextSlide() {
+    if (images.length === 0) return;
+
+    // Capture duration for the slide being displayed right now before advancing index
+    const currentSlideDuration = imageDurationsMs[currentIdx] || 5000;
+    changeImage();
+
+    // Only schedule a timer if there is more than 1 image
+    if (images.length > 1) {
+        slideshowTimeout = setTimeout(scheduleNextSlide, currentSlideDuration);
+    }
+}
+
+function changeImage() {
+    if (images.length === 0) return;
+    const nextSlideIdx = 1 - activeSlideIdx;
+    const imgUrl = `/api/images/${encodeURIComponent(images[currentIdx])}?t=${new Date().getTime()}`;
+
+    slides[nextSlideIdx].style.backgroundImage = `url('${imgUrl}')`;
+    slides[nextSlideIdx].classList.add('active');
+    slides[activeSlideIdx].classList.remove('active');
+    activeSlideIdx = nextSlideIdx;
+    currentIdx = (currentIdx + 1) % images.length;
+}
+// ==========================================================================
+// MP3 Playlist & Audio Controls
+// ==========================================================================
 async function loadMp3Playlist() {
     try {
         const response = await fetch('/api/mp3-files');
@@ -101,29 +286,24 @@ async function loadMp3Playlist() {
         mp3Playlist = data.files || [];
         isPlaylistMode = mp3Playlist.length > 0;
         currentTrackIdx = 0;
-
         if (isPlaylistMode) {
             loadNextTrack();
             updateTrackInfo();
         } else {
-            document.getElementById('current-track-info').textContent = 'No MP3 files found';
+            document.getElementById('current-track-info').textContent = 'No audio files found';
         }
     } catch (err) {
-        console.error("Error loading MP3 playlist:", err.message);
+        console.error('Error loading MP3 playlist:', err.message);
         document.getElementById('current-track-info').textContent = 'Failed to load playlist';
     }
 }
-
-// Load the current track in the audio element
 function loadNextTrack() {
     if (!isPlaylistMode || mp3Playlist.length === 0) return;
-
     const filename = mp3Playlist[currentTrackIdx];
     audioElement.src = `/api/mp3/${encodeURIComponent(filename)}?t=${new Date().getTime()}`;
     updateTrackInfo();
 }
 
-// Update track info display
 function updateTrackInfo() {
     if (!isPlaylistMode) return;
     const filename = mp3Playlist[currentTrackIdx];
@@ -131,7 +311,6 @@ function updateTrackInfo() {
     document.getElementById('current-track-info').textContent = info;
 }
 
-// Audio control functions
 function playAudio() {
     if (isPlaylistMode && audioElement.src === '') {
         loadNextTrack();
@@ -148,7 +327,6 @@ function stopAudio() {
     audioElement.currentTime = 0;
 }
 
-// Advance to next track when current ends
 audioElement.addEventListener('ended', () => {
     if (isPlaylistMode) {
         currentTrackIdx = (currentTrackIdx + 1) % mp3Playlist.length;
@@ -157,51 +335,37 @@ audioElement.addEventListener('ended', () => {
     }
 });
 
-function changeImage() {
-    if (images.length === 0) return;
-    const nextSlideIdx = 1 - activeSlideIdx;
-    const imgUrl = `/api/images/${encodeURIComponent(images[currentIdx])}?t=${new Date().getTime()}`;
-
-    slides[nextSlideIdx].style.backgroundImage = `url('${imgUrl}')`;
-    slides[nextSlideIdx].classList.add('active');
-    slides[activeSlideIdx].classList.remove('active');
-
-    activeSlideIdx = nextSlideIdx;
-    currentIdx = (currentIdx + 1) % images.length;
-}
-
-// Generic panel dragging assignment utility logic
+// ==========================================================================
+// Draggable Panels, Fullscreen & Keyboard Shortcuts
+// ==========================================================================
 function makeElementDraggable(panel, header) {
     let isDragging = false, offsetX = 0, offsetY = 0;
     header.addEventListener('mousedown', (e) => {
-        if (e.target.classList.contains('close-btn')) return;
+        if (e.target.closest('button')) return;
         isDragging = true;
         offsetX = e.clientX - panel.offsetLeft;
         offsetY = e.clientY - panel.offsetTop;
     });
+
     document.addEventListener('mousemove', (e) => {
         if (!isDragging) return;
         panel.style.left = `${e.clientX - offsetX}px`;
         panel.style.top = `${e.clientY - offsetY}px`;
     });
+
     document.addEventListener('mouseup', () => isDragging = false);
 }
 
 makeElementDraggable(document.getElementById('config-panel'), document.getElementById('config-header'));
 makeElementDraggable(document.getElementById('floating-player'), document.getElementById('player-header'));
-
 function togglePlayer(show) {
     document.getElementById('floating-player').style.display = show ? 'block' : 'none';
 }
 
-// Fullscreen functionality
 function requestFullscreen() {
     const container = document.getElementById('canvas-container');
-
-    // Hide both panels when entering fullscreen
     document.getElementById('floating-player').style.display = 'none';
     document.getElementById('config-panel').style.display = 'none';
-
     if (container.requestFullscreen) {
         container.requestFullscreen().catch(err => {
             console.error('Fullscreen request failed:', err.message);
@@ -214,32 +378,7 @@ function requestFullscreen() {
         container.msRequestFullscreen();
     }
 }
-
-// Handle fullscreen change events
-document.addEventListener('fullscreenchange', updateFullscreenUI);
-document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
-document.addEventListener('mozfullscreenchange', updateFullscreenUI);
-document.addEventListener('msfullscreenchange', updateFullscreenUI);
-
-function updateFullscreenUI() {
-    const exitBtn = document.getElementById('exit-fullscreen-btn');
-    const isFullscreen = document.fullscreenElement || 
-                        document.webkitFullscreenElement || 
-                        document.mozFullScreenElement || 
-                        document.msFullscreenElement;
-
-    // Show exit button only in fullscreen
-    exitBtn.style.display = isFullscreen ? 'block' : 'none';
-
-    // Show panels again when exiting fullscreen
-    if (!isFullscreen) {
-        document.getElementById('floating-player').style.display = 'block';
-        document.getElementById('config-panel').style.display = 'block';
-    }
-}
-
-// Exit fullscreen handler
-document.getElementById('exit-fullscreen-btn').addEventListener('click', () => {
+function exitFullscreen() {
     if (document.exitFullscreen) {
         document.exitFullscreen();
     } else if (document.webkitExitFullscreen) {
@@ -249,77 +388,45 @@ document.getElementById('exit-fullscreen-btn').addEventListener('click', () => {
     } else if (document.msExitFullscreen) {
         document.msExitFullscreen();
     }
-});
-
-// Keyboard shortcuts
+}
+document.addEventListener('fullscreenchange', updateFullscreenUI);
+document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+document.addEventListener('mozfullscreenchange', updateFullscreenUI);
+document.addEventListener('msfullscreenchange', updateFullscreenUI);
+function updateFullscreenUI() {
+    const exitBtn = document.getElementById('exit-fullscreen-btn');
+    const isFullscreen = document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement;
+    exitBtn.style.display = isFullscreen ? 'block' : 'none';
+    if (!isFullscreen) {
+        document.getElementById('floating-player').style.display = 'block';
+        document.getElementById('config-panel').style.display = 'block';
+    }
+}
+const exitFullscreenBtn = document.getElementById('exit-fullscreen-btn');
+if (exitFullscreenBtn) {
+    exitFullscreenBtn.addEventListener('click', exitFullscreen);
+}
+// Keyboard shortcuts: "M" toggles panels, "F" toggles fullscreen
 document.addEventListener('keydown', (e) => {
-    // Skip if user is typing in an input field
-    const isInputElement = ['INPUT', 'TEXTAREA'].includes(e.target.tagName) || 
-                          e.target.contentEditable === 'true';
-    if (isInputElement) return;
-
-    if (e.key.toLowerCase() === 'f') {
-        // F key: Toggle fullscreen
-        const isFullscreen = document.fullscreenElement || 
-                            document.webkitFullscreenElement || 
-                            document.mozFullScreenElement || 
-                            document.msFullscreenElement;
-
-        if (isFullscreen) {
-            // Exit fullscreen
-            if (document.exitFullscreen) {
-                document.exitFullscreen();
-            } else if (document.webkitExitFullscreen) {
-                document.webkitExitFullscreen();
-            } else if (document.mozCancelFullScreen) {
-                document.mozCancelFullScreen();
-            } else if (document.msExitFullscreen) {
-                document.msExitFullscreen();
-            }
-        } else {
-            // Enter fullscreen
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const key = e.key.toLowerCase();
+    if (key === 'm') {
+        const configPanel = document.getElementById('config-panel');
+        const playerPanel = document.getElementById('floating-player');
+        const isHidden = configPanel.style.display === 'none';
+        configPanel.style.display = isHidden ? 'block' : 'none';
+        playerPanel.style.display = isHidden ? 'block' : 'none';
+    } else if (key === 'f') {
+        if (!document.fullscreenElement) {
             requestFullscreen();
-        }
-    }
-
-    if (e.key.toLowerCase() === 'm') {
-        // M key: Exit fullscreen if active, otherwise toggle panels
-        const isFullscreen = document.fullscreenElement || 
-                            document.webkitFullscreenElement || 
-                            document.mozFullScreenElement || 
-                            document.msFullscreenElement;
-
-        if (isFullscreen) {
-            // Exit fullscreen
-            if (document.exitFullscreen) {
-                document.exitFullscreen();
-            } else if (document.webkitExitFullscreen) {
-                document.webkitExitFullscreen();
-            } else if (document.mozCancelFullScreen) {
-                document.mozCancelFullScreen();
-            } else if (document.msExitFullscreen) {
-                document.msExitFullscreen();
-            }
         } else {
-            // Normal mode: toggle both panels
-            const playerPanel = document.getElementById('floating-player');
-            const configPanel = document.getElementById('config-panel');
-            const shouldShow = playerPanel.style.display === 'none';
-            playerPanel.style.display = shouldShow ? 'block' : 'none';
-            configPanel.style.display = shouldShow ? 'block' : 'none';
-        }
-    }
-
-    // ESC key exits fullscreen (browser handles this natively, but we ensure it works)
-    if (e.key === 'Escape') {
-        const isFullscreen = document.fullscreenElement || 
-                            document.webkitFullscreenElement || 
-                            document.mozFullScreenElement || 
-                            document.msFullscreenElement;
-        if (isFullscreen) {
-            if (document.exitFullscreen) document.exitFullscreen();
+            exitFullscreen();
         }
     }
 });
 
-loadCurrentConfig();
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', loadCurrentConfig);

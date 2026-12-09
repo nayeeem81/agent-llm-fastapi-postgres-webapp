@@ -30,6 +30,7 @@
     <Compile Include="src\fastapwebapp\api\gttsprocess.py" />
     <Compile Include="src\fastapwebapp\api\gttsword.py" />
     <Compile Include="src\fastapwebapp\api\magiclens.py" />
+    <Compile Include="src\fastapwebapp\api\mediascanner.py" />
     <Compile Include="src\fastapwebapp\api\paragraph.py" />
     <Compile Include="src\fastapwebapp\api\sentence.py" />
     <Compile Include="src\fastapwebapp\api\slideshow.py" />
@@ -44,6 +45,7 @@
     <Compile Include="src\fastapwebapp\routers\view_routes.py" />
     <Compile Include="src\fastapwebapp\routers\__init__.py" />
     <Compile Include="src\fastapwebapp\utils\image_processing.py" />
+    <Compile Include="src\fastapwebapp\utils\media_scanner.py" />
     <Compile Include="src\fastapwebapp\utils\__init__.py" />
     <Compile Include="src\fastapwebapp\__init__.py" />
     <Compile Include="src\fastapwebapp\tests\conftest.py" />
