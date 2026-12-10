@@ -40,15 +40,14 @@ function initWaveSurferEngines() {
         height: 100
     });
 
-    // 💡 Modern WaveSurfer v7+ Regions Plugin Initialization Fix
-    if (window.WaveSurfer && window.WaveSurfer.Regions) {
-        wsRegionsOriginal = wsOriginal.registerPlugin(window.WaveSurfer.Regions.create());
+    // Modern WaveSurfer v7+ Regions Plugin Initialization
+    const Regions = window.WaveSurfer?.Regions || window.RegionsPlugin;
+    if (Regions) {
+        wsRegionsOriginal = wsOriginal.registerPlugin(Regions.create());
+    } else if (WaveSurfer.plugins?.regions) {
+        wsRegionsOriginal = wsOriginal.registerPlugin(WaveSurfer.plugins.regions.create());
     } else {
-        try {
-            wsRegionsOriginal = wsOriginal.registerPlugin(WaveSurfer.plugins.regions.create());
-        } catch (e) {
-            console.warn("WaveSurfer Regions plugin not loaded natively. Check script tags.");
-        }
+        console.warn("WaveSurfer Regions plugin not loaded natively. Check script tags.");
     }
 
     // Modified Real-Time Processing Audio Output Viewport
@@ -74,13 +73,18 @@ function handleLiveTTS() {
         return;
     }
 
-    const textValue = textInput.value;
+    const textValue = textInput.value.trim();
+    const voice = document.querySelector('input[name="ttsVoice"]:checked')?.value || 'male';
+    const language = document.getElementById('ttsLanguage')?.value || 'english';
+    const speed = parseFloat(document.querySelector('input[name="ttsSpeed"]:checked')?.value) || 1.0;
 
     if (player) {
-        const voice = document.querySelector('input[name="ttsVoice"]:checked')?.value || 'male';
-        const language = document.getElementById('ttsLanguage')?.value || 'english';
-        const speed = document.querySelector('input[name="ttsSpeed"]:checked')?.value || '1';
-        const query = new URLSearchParams({ text: textValue, voice, language, speed });
+        const query = new URLSearchParams({
+            text: textValue,
+            voice,
+            language,
+            speed: speed.toString()
+        });
         player.src = `/api/agent/generate-tts?${query.toString()}`;
         player.play().catch(err => console.log("Direct audio streaming interrupted:", err));
     }
@@ -88,16 +92,24 @@ function handleLiveTTS() {
     fetch('/api/process/generate-speech-processing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: textValue })
+        body: JSON.stringify({
+            text: textValue,
+            voice,
+            language,
+            speed
+        })
     })
-        .then(response => {
-            if (!response.ok) throw new Error(`HTTP transaction status error: ${response.status}`);
+        .then(async response => {
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || `HTTP transaction status error: ${response.status}`);
+            }
             return response.json();
         })
         .then(data => {
             console.log("Background preparation complete:", data);
             if (data.sentence_id) {
-                loadSentenceWorkspace(data.sentence_id, 0); // 💡 Explicit clean entry with retry track tracking
+                loadSentenceWorkspace(data.sentence_id, 0);
             }
         })
         .catch(error => console.error("Error executing background speech compiler:", error));
@@ -107,14 +119,14 @@ function loadSentenceWorkspace(sentenceId, retryCount = 0) {
     if (!sentenceId) return;
     window.currentSentenceId = sentenceId;
 
-    const targetJsonPath = `/project/generated/metadata_${sentenceId}.json`;
+    // Cache-bust JSON fetch so retries or reloads never hit a stale 404/partial file
+    const targetJsonPath = `/project/generated/metadata_${sentenceId}.json?t=${Date.now()}`;
 
     fetch(targetJsonPath)
         .then(res => {
             if (!res.ok) {
-                // 🛠️ ENHANCEMENT: Increase retry count from 10 to 15 to give the D: Drive breathing room
                 if (retryCount < 15) {
-                    console.log(`⏳ File writing in progress... retrying connection mapping cycle (${retryCount + 1}/15)`);
+                    console.log(`File writing in progress... retrying connection mapping cycle (${retryCount + 1}/15)`);
                     throw new Error("building");
                 }
                 return fetch('/static/content/metadata.json').then(fallback => fallback.json());
@@ -122,6 +134,9 @@ function loadSentenceWorkspace(sentenceId, retryCount = 0) {
             return res.json();
         })
         .then(projectData => {
+            // Abort if the user already started loading a different sentence during retries
+            if (window.currentSentenceId !== sentenceId) return;
+
             wordTimelineData = projectData.words_timeline || projectData;
 
             const sentencePitch = document.getElementById('sentencePitch');
@@ -135,23 +150,34 @@ function loadSentenceWorkspace(sentenceId, retryCount = 0) {
                 updateLabel('sentence-volume-value', `${sentenceVolume.value} dB`);
             }
 
-            wsOriginal.load(`/project/generated/sentence_${sentenceId}.mp3`);
-            wsModified.load(`/project/generated/sentence_${sentenceId}.mp3`);
+            const audioUrl = `/project/generated/sentence_${sentenceId}.mp3?t=${Date.now()}`;
 
-            if (typeof renderWordRegions === "function") renderWordRegions(wordTimelineData);
-            if (typeof buildControlGrid === "function") buildControlGrid(wordTimelineData);
+            if (wsOriginal) {
+                // Render regions ONLY after WaveSurfer finishes decoding the audio duration
+                wsOriginal.once('ready', () => {
+                    if (typeof renderWordRegions === "function") {
+                        renderWordRegions(wordTimelineData);
+                    }
+                });
+                wsOriginal.load(audioUrl);
+            }
+
+            if (wsModified) {
+                wsModified.load(audioUrl);
+            }
+
+            if (typeof buildControlGrid === "function") {
+                buildControlGrid(wordTimelineData);
+            }
         })
         .catch(err => {
-            // 🛠️ MATCHING INTERVAL DELAY PAIRING
-            if (err.message === "building" && retryCount < 15) {
+            if (err.message === "building" && retryCount < 15 && window.currentSentenceId === sentenceId) {
                 setTimeout(() => loadSentenceWorkspace(sentenceId, retryCount + 1), 750);
             } else {
-                console.error("❌ Workspace setup failed entirely:", err);
+                console.error("Workspace setup failed entirely:", err);
             }
         });
 }
-
-
 
 // ==========================================
 // 4. UI ELEMENT LAYOUT BUILDERS & UTILITIES
@@ -159,19 +185,21 @@ function loadSentenceWorkspace(sentenceId, retryCount = 0) {
 function renderWordRegions(words) {
     if (!wsRegionsOriginal) return;
 
-    // 💡 FIX 1: Modern WaveSurfer v7 method to wipe out previous region entities safely
+    // WaveSurfer v7 native clearRegions() with safe fallback to region.remove()
     try {
-        const existingRegions = wsRegionsOriginal.getRegions();
-        if (existingRegions && existingRegions.length > 0) {
-            existingRegions.forEach(region => region.destroy());
+        if (typeof wsRegionsOriginal.clearRegions === "function") {
+            wsRegionsOriginal.clearRegions();
+        } else {
+            const existingRegions = wsRegionsOriginal.getRegions();
+            if (existingRegions && existingRegions.length > 0) {
+                existingRegions.forEach(region => region.remove());
+            }
         }
     } catch (e) {
         console.warn("Could not sweep previous regional vectors:", e);
     }
 
-    // Map region blocks across the timeline canvas graph coordinates
     words.forEach(word => {
-        // 💡 FIX 2: Modern WaveSurfer v7 layout declaration structure
         wsRegionsOriginal.addRegion({
             start: parseFloat(word.start_time),
             end: parseFloat(word.end_time),
@@ -182,64 +210,74 @@ function renderWordRegions(words) {
             id: `region-${word.word_index}`
         });
     });
-    console.log(`🎯 Rendered ${words.length} timeline word markers.`);
+    console.log(`Rendered ${words.length} timeline word markers.`);
 }
 
 function buildControlGrid(words) {
     const grid = document.getElementById('control-grid');
     if (!grid) return;
 
-    grid.innerHTML = ''; // Wipe panel container bounds cleanly
+    grid.innerHTML = '';
 
     words.forEach(word => {
+        const pitchVal = Number(word.applied_frequency_shift_hz || 0.0);
+        const volVal = Number(word.applied_amplitude_db || 0.0);
+
         const card = document.createElement('div');
         card.className = 'word-card';
         card.innerHTML = `
-            <strong style="font-size: 1.1em; display: inline-block; margin-bottom: 8px;">"${word.text}"</strong>
+            <strong class="word-title" style="font-size: 1.1em; display: inline-block; margin-bottom: 8px;"></strong>
             <div class="slider-group">
                 <div class="slider-item">
                     <label style="font-size: 0.85em; color: #aaa;">Tone (Pitch Shift)</label>
                     <input type="range" min="-1.0" max="1.0" step="0.1" 
-                           value="${word.applied_frequency_shift_hz || 0.0}" 
+                           value="${pitchVal}" 
                            id="pitch-${word.word_index}" 
-                           oninput="updateLabel('p-val-${word.word_index}', this.value)">
+                           oninput="updateLabel('p-val-${word.word_index}', Number(this.value).toFixed(1))">
                     <span id="p-val-${word.word_index}" style="font-size: 0.85em; font-weight: bold; margin-left: 5px;">
-                        ${(word.applied_frequency_shift_hz || 0.0).toFixed(1)}
+                        ${pitchVal.toFixed(1)}
                     </span>
                 </div>
                 <div class="slider-item" style="margin-top: 5px;">
                     <label style="font-size: 0.85em; color: #aaa;">Amplitude (Volume dB)</label>
                     <input type="range" min="-20.0" max="20.0" step="1" 
-                           value="${word.applied_amplitude_db || 0.0}" 
+                           value="${volVal}" 
                            id="vol-${word.word_index}" 
                            oninput="updateLabel('v-val-${word.word_index}', this.value + ' dB')">
                     <span id="v-val-${word.word_index}" style="font-size: 0.85em; font-weight: bold; margin-left: 5px;">
-                        ${word.applied_amplitude_db || 0} dB
+                        ${volVal} dB
                     </span>
                 </div>
             </div>
-        `; // 💡 FIXED: Added closing template literal strings and tags here
+        `;
+
+        // Safely assign textContent so quotes or special characters in Bangla/English never break HTML
+        card.querySelector('.word-title').textContent = `"${word.text}"`;
         grid.appendChild(card);
     });
 }
 
-// 💡 Helper function to update the slider numerical value text dynamically
+// Helper function to update slider numerical value labels dynamically
 function updateLabel(elementId, value) {
     const label = document.getElementById(elementId);
-    if (label) label.innerText = value;
+    if (label) {
+        label.innerText = value;
+    }
 }
-
 
 // ==========================================
 // 5. DSP CONSOLIDATION POST TRANSFERS
 // ==========================================
 function compileNewAudio() {
-    if (!window.currentSentenceId) {
+    if (!window.currentSentenceId || !Array.isArray(wordTimelineData) || wordTimelineData.length === 0) {
         alert("Operation denied: No active sentence payload context is currently loaded.");
         return;
     }
 
-    // Map matching parameters out of current grid configurations elements
+    const submitBtn = document.querySelector('.submit-row button');
+    if (submitBtn) submitBtn.disabled = true;
+
+    // Map matching parameters out of current grid configuration elements
     const adjustments = wordTimelineData.map(word => {
         const pitchEl = document.getElementById(`pitch-${word.word_index}`);
         const volEl = document.getElementById(`vol-${word.word_index}`);
@@ -263,25 +301,38 @@ function compileNewAudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestPayload)
     })
-        .then(res => {
-            if (!res.ok) throw new Error("Database transaction operations returned error statuses.");
+        .then(async res => {
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.detail || `Database transaction operations returned error status: ${res.status}`);
+            }
             return res.json();
         })
         .then(data => {
             if (data.status === 'success' || data.database_sync === 'complete') {
-                alert("New custom processing track synchronized & rendered inside database successfully!");
+                const modTag = data.data?.mod_tag || 'modified';
+                alert(`New custom processing track (${modTag}) synchronized & rendered inside database successfully!`);
 
-                // 💡 FIX: Explicitly derive path from active context ID to bypass missing backend keys
-                const freshTrackUrl = `/project/generated/sentence_${window.currentSentenceId}.mp3`;
+                // Load the newly created versioned MP3 (e.g., sentence_1_mod_001.mp3) into wsModified
+                const relativeModMp3 = data.data?.assets?.master_mp3 || `generated/sentence_${window.currentSentenceId}.mp3`;
+                const freshTrackUrl = `/project/${relativeModMp3}`;
 
-                // Reload the modified waveform canvas view wrapper utilizing timestamp cache-busting keys
-                wsModified.load(`${freshTrackUrl}?t=${new Date().getTime()}`);
+                if (wsModified) {
+                    wsModified.load(`${freshTrackUrl}?t=${Date.now()}`);
+                }
             } else {
                 alert("Error running background audio mixing pipelines.");
             }
         })
-        .catch(err => console.error("DSP Pipeline processing failure error logs:", err));
+        .catch(err => {
+            console.error("DSP Pipeline processing failure error logs:", err);
+            alert(`Consolidation failed: ${err.message}`);
+        })
+        .finally(() => {
+            if (submitBtn) submitBtn.disabled = false;
+        });
 }
+
 
 
 

@@ -20,11 +20,38 @@ Above the Individual Word Control Grid, please add two sliders (tone & volume). 
 
 
 
-
-
-
 Add a button (Resize) just before the Apply button. On click of the Resize button, check if the image is selected or not. The selected points (polygon) form a polygon. When the points are selected existing: in the polygon's  (top, left),   (top, eight),  (bottom left),  (bottom right) will form a rectangle. Any part outside the polygon but inside the rectangle will be filled with transparent color. 
 
 The boundary (border) of the rectangle will display with a thin dark color. Over the image just outside of the rectangle: Width  in ... px and height  ... px will display.  Clicking on Apply button, the selected part  of the image will be there and remain will be clipped. 
 
 A js fetch (post will go the python api will change the original tensor/NumPy object will be updated with a new (width & height). The api will return same object and the resized image will be displayed. Apply button will check, if the apply is for resize or just change color(r,g,b). On click of download a prompt will come and user will give a file name. The image will be saved in the d drive mounted folder. "D:\StudioStorage\MagicLens.  For each apply: a save operating will happen. Table name is: MagicLensOperation. The attributes are : id, r,g,b (FROM SELECTOR), SEQUENCE (STAR T FR0M 1), IMAGE NAME, WIDTH, HEIGHT, POLYGON (POINTS: COMMA SEPERATE LIKE Z,Y Z,T, AFTER EACH POINT A SPQCE WIL BE THERE. , IMAGE (BYTE ARRAY). aDD A TABLE FOR THIS.  CODE : HTML,JS, AI CSS WILL BE UPDATED.
+
+
+
+Google AI:
+
+1) From base path, loop each of the folder.
+2) Create a root array. List[Folder]  Folder attributes: RootID (Folder id), FolderName, StoryName, List[StoryItem]
+3) Loop through each of the files in the folder. Each file is a StoryItem. StoryItem: RootD (Folder id), ItemID (PK or 1 to total no..of files in the folder), ItemType (Image, Audio, Video), Extension (file extention), FileName (file name with extentin), AbsFilePath (absolute file path with extension), Duration (audio/video play duration in seconds), GlobalID (unique among all folders, first file to the last folder'last file), StoryOrder, StoryPlayDuration, StoryPlayCount
+4) In each folder after looping files; inside the folder: create a Json file inside the folder with name of the folder.json and save that file. If folder name  is: MyLastStory then, Json file will be MyLastStory.json. MyLastStory.json. will have a Folder node: Folder attributes: RootID (Folder id), FolderName, StoryName, List[StoryItem].
+5) End of looping all folders in the root create another  json file named; allstories.json. The file will contain  List[Folder]  object. 
+6) the functin will take the path as parameter.A defauth locatin wil be there. Output is the json files. 
+
+
+
+
+Stories:
+
+1) Create "New Story" inside (base/stories/)
+2.1) Load speeches
+2.2) Load Madic Lens Photos
+2.3) Load MagicText Photos
+3.1) Select (check boxes) >> Button (Add to Story) >> Selected Mp3 files copied to "New Story"
+3.2) Select (check boxes) >> Button (Add to Story) >> Selected Image files copied to "New Story"
+3.3) Select (check boxes) >> Button (Add to Story) >> Selected Image files copied to "New Story"
+
+
+
+
+
+
