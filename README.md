@@ -1,4 +1,10 @@
+
+# MAGIC LENS 
+
+
 # CENTCON LIVE!
+
+<img width="1767" height="900" alt="centcom" src="https://github.com/user-attachments/assets/5d16a511-abb8-4c42-8a3f-9941f5b55842" />
 
 ## Overview
 
@@ -272,15 +278,12 @@ The rendered audio reflects all sentence-level and word-level changes.
 
 Your customized speech recording is now ready for use.
 
-# MAGIC LENS (TEXT TO SPEECH: TONE & VOLUME ADJUSTMENT, AUDIO, IMAGE EDIT AND STORY MAKING)
 
-# CENTCON LIVE!
 
-# SPEECHES
+# EDIT IMG - Color Manipulation Tool
 
-# STORY
+<img width="1773" height="994" alt="EditImg8" src="https://github.com/user-attachments/assets/424b35ea-4c19-4182-8f5d-dca5ba002a80" />
 
-# EDIT IMG - Image Editing and Region-Based Color Manipulation Tool
 
 ## Overview
 
