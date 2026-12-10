@@ -676,40 +676,35 @@ Magic Lens combines polygon-based image selection, RGB channel manipulation, res
 Its key strength is the ability to perform highly targeted edits on custom polygon regions while maintaining a complete non-destructive editing history throughout the image processing lifecycle.
 
 
+# Embed Text to Image
+
+<img width="1696" height="992" alt="TEXTIMAGEPY" src="https://github.com/user-attachments/assets/f354b40c-cef9-43f5-b3e2-78f35cef4544" />
 
 
+The page is the Magic Lens - Embed Text to Image dashboard, which lets users combine text content with an image.
 
+Key content on the page:
 
+The page contains text describing the SI Accord, a voluntary agreement signed by six major technology companies to promote the safe and responsible development of advanced AI systems.
+According to the text, the accord was signed on September 29, 2026 and calls for:
+Robust internal controls
+A dedicated internal team
+Independent external auditing
+Board-level oversight of AI systems
+The stated goal is to reduce risks from advanced AI systems, including unintended behaviors and unauthorized access to technical systems.
 
+Image editing section:
 
-# MAGIC LENS app
-1) Home
-2) CentCom Live!
-   Enter text, voice will pay, mp3file will save, you can change each word's (volume & tone) using        slider. Update click will apply the changes. Then, you can lay original audio or modified audio.       You can seethe wav form of both of the audio. You can understand, what arethe wave changes for te      (tome advolume) chanes.
-4) Paragraph
-   Grid which will show each of the speeches (mp3 files) with text. You can delete (single or             multiple) by clicking checkboxes (multiple) records by checking multiple or all (at top) checking      checkbox; you can delete all records. Upon a checkbox is selected, delete button will show. 
-6) Story
-7) Magic Lens
-   Image upload, RGB Slider, Polygon Shape RGB, Apply, Undo, Download
-8) Textiles Lens
-   Image upload, Add title, brief), Apply, Download, Undo
-9) Slide Show
-   Image Folder URL, Mp3 Folder URL, Update, Play, Pause, Stop, Full Screen, (F Key: full screen, M       Key: show folder selector modal)
-10) My Bot Chatii (Not done yet)
-11) About
-    My contacts & technologies used
+An image named FaceNaimGentnghilpand).png has been uploaded successfully.
+The image dimensions are 1080 × 1080 with 3 color channels (RGB) and uint8 data format.
+Available actions include:
+Add/Update text
+Clear
+Undo
+Apply
+Download PNG
 
-# Modern Studio Backend (`fastapwebapp`)
-A full-stack **FastAPI + PostgreSQL + AI/Audio Studio** web application supporting text-to-speech, audio segmentation, image-to-text processing, and interactive chatbot workflows.
-
----
-
-## Key Features
-* **Speech Synthesis & Audio DSP:** Real-time text-to-speech (`gTTS`), word-level segmentation (`pydub` + FFmpeg), pitch/frequency adjustments, and timeline JSONB persistence.
-* **AI & Computer Vision Workflows:** and image-processing pipelines
-* **Async PostgreSQL Persistence:** Powered by `SQLModel`, `SQLAlchemy[asyncio]`, and `asyncpg` with automatic schema bootstrapping.
-* **Full-Stack Web UI & REST API:** Server-rendered Jinja2 HTML templates paired with modular FastAPI endpoints and WaveSurfer.js audio controls.
-* **Modern Python Tooling:** Standard `src/` layout managed via `pyproject.toml` and `uv`, with async `pytest` transaction-rollback tests and multi-container Docker Compose support.
+Overall: This page is being used to place or embed text about the SI Accord onto an uploaded image and then export the resulting image.
 
 ---
 
