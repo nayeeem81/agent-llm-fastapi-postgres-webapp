@@ -134,7 +134,7 @@ button.fullscreen-btn {
 button.save-btn.process-story-btn {
     width: auto;
     padding: 4px 10px;
-    margin: 0;
+    margin: 1px;
     font-size: 12px;
     flex-shrink: 0;
 }
@@ -258,3 +258,44 @@ audio {
         outline: none;
         border-color: #4caf50;
     }
+
+.subtitle-footer {
+    position: absolute;
+    bottom: 42px; /* Sits cleanly above #hud-hint */
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(85%, 960px);
+    padding: 14px 28px;
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    text-align: center;
+    z-index: 20;
+    pointer-events: none; /* Lets clicks pass through to canvas */
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+    .subtitle-footer p {
+        margin: 0;
+        color: #f8fafc;
+        font-size: clamp(1.05rem, 2vw, 1.45rem);
+        font-weight: 500;
+        line-height: 1.5;
+        letter-spacing: 0.01em;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    }
+
+#video-element {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain; /* Keeps full video visible without cropping; use 'cover' to fill edge-to-edge */
+    background-color: #000;
+    opacity: 1 !important;
+    z-index: 2; /* Above #slide1 / #slide2 (z-index: 1), below HUD & subtitle footer (z-index: 20+) */
+}

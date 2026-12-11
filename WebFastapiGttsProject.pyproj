@@ -46,6 +46,7 @@
     <Compile Include="src\fastapwebapp\routers\__init__.py" />
     <Compile Include="src\fastapwebapp\utils\image_processing.py" />
     <Compile Include="src\fastapwebapp\utils\media_scanner.py" />
+    <Compile Include="src\fastapwebapp\utils\play_scheduler.py" />
     <Compile Include="src\fastapwebapp\utils\__init__.py" />
     <Compile Include="src\fastapwebapp\__init__.py" />
     <Compile Include="src\fastapwebapp\tests\conftest.py" />

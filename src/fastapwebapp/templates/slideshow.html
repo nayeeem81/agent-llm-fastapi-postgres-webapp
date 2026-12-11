@@ -9,6 +9,9 @@
     <div id="slide1" class="bg-slide"></div>
     <div id="slide2" class="bg-slide"></div>
 
+    <!-- Background Video Slide (controlled via JS like audio-element) -->
+    <video id="video-element" class="bg-slide" playsinline style="display: none;"></video>
+
     <!-- Configuration Panel - INSIDE fullscreen container -->
     <div id="config-panel" class="floating-panel">
 
@@ -17,22 +20,20 @@
             <span>⚙️ Story Studio</span>
 
             <button type="button" id="process-story-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="processStoryFolders()">
-                ⚡ Process Latest Story
+                ⚡ Process All
             </button>
 
         </div>
 
         <div class="panel-body">
 
+            <!-- 1. New Story Section -->
             <div class="upload-section">
-
                 <label for="target-story-name">Story Name (New):</label>
-                <input type="text" id="target-story-name" placeholder="e.g., Forest_Adventure">
+                <input type="text" id="target-story-name" value="" placeholder="e.g., Forest_Adventure" oninput="onNewStoryInput()">
 
-                <!-- Hidden inputs: one for entire folder, one for individual multi-files -->
-                <input type="file" id="folder-picker" multiple style="display: none;" onchange="handleMediaUpload(this.files)">
-                <input type="file" id="files-picker" accept="image/*,audio/*,video/*" multiple style="display: none;" onchange="handleMediaUpload(this.files)">
-
+                <input type="file" id="folder-picker" multiple style="display: none;" onchange="handleMediaUpload(this.files, 'new')">
+                <input type="file" id="files-picker" accept="image/*,audio/*,video/*" multiple style="display: none;" onchange="handleMediaUpload(this.files, 'new')">
 
                 <div class="upload-btn-row">
                     <button type="button" class="player-btn" onclick="document.getElementById('folder-picker').click()">
@@ -43,28 +44,71 @@
                     </button>
                 </div>
 
-                <!-- Live Upload Progress Bar -->
-                <div id="upload-progress-wrap" style="display: none; margin-top: 8px;">
-                    <progress id="upload-progress-bar" value="0" max="100" style="width: 100%;"></progress>
-                    <small id="upload-progress-text">0%</small>
+                <div id="upload-progress-wrap-new" style="display: none; margin-top: 8px;">
+                    <progress id="upload-progress-bar-new" value="0" max="100" style="width: 100%;"></progress>
+                    <small id="upload-progress-text-new">0%</small>
+                </div>
+
+                <div class="upload-btn-row" style="margin-top: 8px;">
+                    <button type="button" id="process-newstory-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="processStoryOnlyFolder('new')">
+                        ⚡ Process
+                    </button>
+                    <button type="button" id="schedule-newstory-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="scheduleStory('new')">
+                        📅 Schedule
+                    </button>
                 </div>
             </div>
 
-            <!-- Status message banner for API feedback -->
+            <hr style="border-color: rgba(255,255,255,0.12); margin: 12px 0;">
+
+            <!-- 2. Existing Story Section -->
+            <div class="upload-section">
+                <label for="story-selector">Existing Story:</label>
+                <div id="story-selector-group">
+                    <select id="story-selector" class="story-select" onchange="onExistingStorySelect()">
+                        <option value="" selected>-- Choose a story --</option>
+                    </select>
+                </div>
+
+                <input type="file" id="folder-picker-existingstory" multiple style="display: none;" onchange="handleMediaUpload(this.files, 'existing')">
+                <input type="file" id="files-picker-existingstory" accept="image/*,audio/*,video/*" multiple style="display: none;" onchange="handleMediaUpload(this.files, 'existing')">
+
+                <div class="upload-btn-row">
+                    <button type="button" class="player-btn" onclick="document.getElementById('folder-picker-existingstory').click()">
+                        📁 Load Folder
+                    </button>
+                    <button type="button" class="player-btn" onclick="document.getElementById('files-picker-existingstory').click()">
+                        📄 Select Files
+                    </button>
+                </div>
+
+                <div id="upload-progress-wrap-existing" style="display: none; margin-top: 8px;">
+                    <progress id="upload-progress-bar-existing" value="0" max="100" style="width: 100%;"></progress>
+                    <small id="upload-progress-text-existing">0%</small>
+                </div>
+
+                <div class="upload-btn-row" style="margin-top: 8px;">
+                    <button type="button" id="process-existingstory-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="processStoryOnlyFolder('existing')">
+                        ⚡ Process
+                    </button>
+                    <button type="button" id="schedule-existingstory-btn" class="save-btn process-story-btn" onmousedown="event.stopPropagation()" onclick="scheduleStory('existing')">
+                        📅 Schedule
+                    </button>
+                </div>
+            </div>
+
+            <!-- Status message banner -->
             <div id="process-story-status" class="process-story-status"></div>
 
-            <br />
-            <br />
-
-            <!-- Story Selector Dropdown -->
-            <div id="story-selector-group" style="display: none;">
-                <label for="story-selector">Play Story:</label>
-                <select id="story-selector" class="story-select" onchange="loadSelectedStory()">
-                    <option value="">-- Choose a story --</option>
-                </select>
+            <!-- 3. Master Play Action at Bottom -->
+            <div style="margin-top: 14px;">
+                <button type="button" id="master-play-story-btn" class="save-btn" style="width: 100%; font-weight: 700;" onmousedown="event.stopPropagation()" onclick="playSelectedStory()" disabled>
+                    ▶ Play Story
+                </button>
             </div>
 
         </div>
+
     </div>
 
     <!-- Music Player Window Overlay - INSIDE fullscreen container -->
@@ -84,6 +128,11 @@
             </div>
             <audio id="audio-element" controls></audio>
         </div>
+    </div>
+
+    <!-- Transcript Subtitle Footer -->
+    <div id="subtitle-footer" class="subtitle-footer" style="display: none;">
+        <p id="subtitle-text"></p>
     </div>
 
     <!-- Fullscreen Close Button (only visible in fullscreen) -->

@@ -1,24 +1,21 @@
 import json
+import shutil
+from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from fastapwebapp.config import config
-from fastapwebapp.utils.media_scanner import Folder, process_base_directory
-
-import shutil
-from pathlib import Path
-from fastapi import APIRouter, File, HTTPException, UploadFile
-
 from fastapwebapp.utils.media_scanner import (
     AUDIO_EXTS,
     IMAGE_EXTS,
     VIDEO_EXTS,
+    Folder,
     process_base_directory,
+    process_single_folder,
 )
 
-ALLOWED_MEDIA_EXTS = IMAGE_EXTS | AUDIO_EXTS | VIDEO_EXTS
-
+ALLOWED_MEDIA_EXTS = IMAGE_EXTS | AUDIO_EXTS | VIDEO_EXTS | {".json"}
 
 router_mediascanner = APIRouter(
     prefix="/mediascanner",
@@ -36,6 +33,13 @@ class ScanResponse(BaseModel):
     total_folders: int
     total_files: int
     folders: List[Folder]
+
+
+class SingleFolderScanResponse(BaseModel):
+    status: str
+    folder_json_path: str
+    total_files: int
+    folder: Folder
 
 
 @router_mediascanner.get("/summary", response_model=ScanResponse)
@@ -94,6 +98,29 @@ def scan_folders_endpoint(payload: Optional[ScanRequest] = None):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
 
+
+@router_mediascanner.post("/scan/{folder_name}", response_model=SingleFolderScanResponse)
+def scan_single_folder_endpoint(folder_name: str):
+    """Scans only the specified story folder and updates <folder_name>.json & <folder_name>_schedule.json."""
+    try:
+        folder = process_single_folder(
+            folder_name=folder_name,
+            base_path=config.STORIES_DIR,
+        )
+        json_file = config.STORIES_DIR / folder.FolderName / f"{folder.FolderName}.json"
+
+        return SingleFolderScanResponse(
+            status="success",
+            folder_json_path=str(json_file.resolve()),
+            total_files=len(folder.Files),
+            folder=folder,
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
+
+
 @router_mediascanner.post("/upload/{folder_name}")
 def upload_media_to_story(
     folder_name: str,
@@ -103,7 +130,6 @@ def upload_media_to_story(
     Streams multiple uploaded media files (from a folder or multi-select)
     directly into config.STORIES_DIR / folder_name without loading into RAM.
     """
-    # 1. Sanitize destination folder name to prevent path traversal
     safe_folder = Path(folder_name.strip()).name
     if not safe_folder:
         raise HTTPException(status_code=400, detail="Invalid destination folder name.")
@@ -118,11 +144,9 @@ def upload_media_to_story(
         if not upload_file.filename:
             continue
 
-        # 2. Strip any relative subfolder prefix from webkitdirectory (e.g., "MyFolder/clip.mp4" -> "clip.mp4")
         clean_name = Path(upload_file.filename).name
         ext = Path(clean_name).suffix.lower()
 
-        # 3. Filter out non-media files (like Thumbs.db, .DS_Store, .txt)
         if ext not in ALLOWED_MEDIA_EXTS:
             skipped_files.append(clean_name)
             upload_file.file.close()
@@ -130,7 +154,6 @@ def upload_media_to_story(
 
         dest_path = dest_dir / clean_name
 
-        # 4. Stream file in chunks directly to disk (safe for large videos)
         try:
             with open(dest_path, "wb") as buffer:
                 shutil.copyfileobj(upload_file.file, buffer, length=1024 * 1024)
@@ -141,11 +164,14 @@ def upload_media_to_story(
     if not saved_files:
         raise HTTPException(
             status_code=400,
-            detail="No supported image, audio, or video files found in selection.",
+            detail="No supported image, audio, video, or metadata JSON files found in selection.",
         )
 
-    # 5. Automatically re-index JSON metadata so the story is immediately playable
-    folders = process_base_directory(base_path=config.STORIES_DIR)
+    # Index only the uploaded story folder so uploads stay fast
+    updated_folder = process_single_folder(
+        folder_name=safe_folder,
+        base_path=config.STORIES_DIR,
+    )
 
     return {
         "status": "success",
@@ -153,5 +179,5 @@ def upload_media_to_story(
         "saved_count": len(saved_files),
         "saved_files": saved_files,
         "skipped_files": skipped_files,
-        "folders": [f.model_dump() for f in folders],
+        "folder": updated_folder.model_dump(),
     }

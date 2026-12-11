@@ -4,7 +4,7 @@
 
 // PAGING VARIABLES
 let currentSkip = 0;
-const recordsPerPage = 10;
+const recordsPerPage = 100;
 let totalRecords = 0;
 
 // Track active transaction contexts securely across modules
