@@ -1,3 +1,5 @@
+# api/gttsprocess.py
+import asyncio
 import json
 import os
 import traceback
@@ -11,16 +13,13 @@ from pydub import AudioSegment
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Adjust these project imports to match your existing module paths
+from fastapwebapp.api.gttssyllable import generate_dual_syllable_files
 from fastapwebapp.config import config
 from fastapwebapp.data.database import async_session, get_db
 from fastapwebapp.data.model import Sentence, Word
 
 router_gttsprocess = APIRouter(prefix="/process", tags=["Gtts Processor"])
 
-# ==========================================================================
-# DECOUPLED STORAGE CORE INITIALIZATION (/app/storage in Docker, D:\StudioStorage on Windows)
-# ==========================================================================
 STORAGE_ROOT = str(config.STORAGE_ROOT)
 GENERATED_DIR = os.path.join(STORAGE_ROOT, "generated")
 SEGMENTS_BASE_DIR = os.path.join(GENERATED_DIR, "segments")
@@ -43,10 +42,6 @@ async def generate_tts_and_metadata_task(
 	language: str = "english",
 	speed: float = 1.0,
 ):
-	"""
-	AUTO-HEALING WORKER: Compiles TTS audio tracks, saves physical assets to GENERATED_DIR,
-	and commits sentence and word metadata structures cleanly without transaction lockups.
-	"""
 	try:
 		language_codes = {"english": "en", "en": "en", "bangla": "bn", "bn": "bn"}
 		language_tlds = {"english": "us", "en": "us", "bangla": "com.bd", "bn": "com.bd"}
@@ -55,17 +50,13 @@ async def generate_tts_and_metadata_task(
 		language_code = language_codes.get(lang_key, "en")
 		language_tld = language_tlds.get(lang_key, "us")
 
-		# Reuse module-level GENERATED_DIR and SEGMENTS_BASE_DIR constants
 		absolute_mp3_path = os.path.normpath(os.path.join(GENERATED_DIR, f"sentence_{sentence_id}.mp3"))
 		absolute_json_path = os.path.normpath(os.path.join(GENERATED_DIR, f"metadata_{sentence_id}.json"))
 		sentence_segments_dir = os.path.join(SEGMENTS_BASE_DIR, f"sentence_{sentence_id}")
-
-		# Portable relative path for DB and JSON metadata
 		relative_mp3_path = f"generated/sentence_{sentence_id}.mp3"
 
 		os.makedirs(sentence_segments_dir, exist_ok=True)
 
-		# 1. Download full sentence track from Google TTS
 		tts = gTTS(
 			text=text,
 			lang=language_code,
@@ -74,7 +65,6 @@ async def generate_tts_and_metadata_task(
 		)
 		tts.save(absolute_mp3_path)
 
-		# 2. Slice into sub-words using PyDub
 		sound = AudioSegment.from_mp3(absolute_mp3_path)
 		words = text.split()
 
@@ -154,7 +144,11 @@ async def generate_tts_and_metadata_task(
 
 			await session.flush()
 			await session.commit()
-			print(f"Transaction settled successfully! Row entries and file assets initialized for ID #{sentence_id}")
+			print(f"Transaction settled successfully! Word assets initialized for ID #{sentence_id}")
+
+		# Generate BOTH Natural (RMS) and Count (Length) syllable files in first go
+		syllable_outputs = await asyncio.to_thread(generate_dual_syllable_files, sentence_id)
+		print(f"Dual syllable files generated for ID #{sentence_id}: {syllable_outputs}")
 
 	except Exception as e:
 		print(f"Core background compilation crash details: {str(e)}")
@@ -167,10 +161,6 @@ async def generate_speech(
 	background_tasks: BackgroundTasks,
 	db: AsyncSession = Depends(get_db),
 ):
-	"""
-	Receives sentence text and TTS preferences, provisions primary database row entry instantly,
-	hands off generation workloads to background tasks, and returns expected asset paths.
-	"""
 	clean_text = payload.text.strip()
 	if not clean_text:
 		raise HTTPException(status_code=400, detail="Text cannot be empty or whitespace only.")
@@ -205,10 +195,16 @@ async def generate_speech(
 		return {
 			"status": "processing",
 			"sentence_id": sentence_id,
-			"message": "Speech tracking record provisioned. Core asset engine initialized in background.",
+			"message": "Speech tracking record provisioned. Core word & dual syllable engines initialized in background.",
 			"expected_paths": {
 				"audio": os.path.normpath(os.path.join(GENERATED_DIR, f"sentence_{sentence_id}.mp3")),
 				"json": os.path.normpath(os.path.join(GENERATED_DIR, f"metadata_{sentence_id}.json")),
+				"syllables_natural_json": os.path.normpath(
+					os.path.join(GENERATED_DIR, f"syllables_natural_{sentence_id}.json")
+				),
+				"syllables_count_json": os.path.normpath(
+					os.path.join(GENERATED_DIR, f"syllables_count_{sentence_id}.json")
+				),
 			},
 		}
 	except HTTPException:

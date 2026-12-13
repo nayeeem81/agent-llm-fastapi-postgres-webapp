@@ -6,6 +6,7 @@ from fastapwebapp.api.chatbot import router_chatbot
 from fastapwebapp.api.gttsagent import router_gttsagent
 from fastapwebapp.api.gttsanalyzer import router_gttsanalyzer
 from fastapwebapp.api.gttsprocess import router_gttsprocess
+from fastapwebapp.api.gttssyllable import router_gttssyllable
 from fastapwebapp.api.gttsword import router_gttsword
 from fastapwebapp.api.magiclens import router_magiclens
 from fastapwebapp.api.mediascanner import router_mediascanner
@@ -21,6 +22,7 @@ api_router.include_router(router_gttsprocess)
 api_router.include_router(router_gttsagent)
 api_router.include_router(router_gttsanalyzer)
 api_router.include_router(router_gttsword)
+api_router.include_router(router_gttssyllable)
 api_router.include_router(router_sentence)
 api_router.include_router(router_slideshow)
 api_router.include_router(router_magiclens)

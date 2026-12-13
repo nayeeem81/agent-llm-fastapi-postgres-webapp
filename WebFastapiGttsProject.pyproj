@@ -28,6 +28,7 @@
     <Compile Include="src\fastapwebapp\api\gttsagent.py" />
     <Compile Include="src\fastapwebapp\api\gttsanalyzer.py" />
     <Compile Include="src\fastapwebapp\api\gttsprocess.py" />
+    <Compile Include="src\fastapwebapp\api\gttssyllable.py" />
     <Compile Include="src\fastapwebapp\api\gttsword.py" />
     <Compile Include="src\fastapwebapp\api\magiclens.py" />
     <Compile Include="src\fastapwebapp\api\mediascanner.py" />
@@ -58,6 +59,7 @@
     <Content Include=".dockerignore" />
     <Content Include=".gitignore" />
     <Content Include="README.md" />
+    <Content Include="requirements.txt" />
     <Content Include="src\fastapwebapp\.vs\fastapwebapp.slnx\FileContentIndex\02bf2fbc-a53e-49ff-a4a8-d51e8fdb68ec.vsidx" />
     <Content Include="src\fastapwebapp\.vs\fastapwebapp.slnx\FileContentIndex\145479dd-3b6c-40f0-83b5-a3a1bb49902c.vsidx" />
     <Content Include="src\fastapwebapp\.vs\fastapwebapp.slnx\FileContentIndex\7cb0c033-60af-4a81-bf92-6bb6a4daab30.vsidx" />
