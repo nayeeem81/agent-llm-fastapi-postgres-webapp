@@ -54,7 +54,7 @@ opentelemetry-semantic-conventions==0.66b2
 orjson==3.13.0
 packaging==26.4
 passlib==1.9.5
-pillow==11.3.0
+pillow==13.0.0
 pip==26.2.1
 pluggy==1.7.0
 proglog==0.1.12
