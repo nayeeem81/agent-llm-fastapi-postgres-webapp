@@ -95,8 +95,8 @@ def composite_text_on_image(
 	title_color=(245, 196, 81),
 	brief_color=(255, 255, 255),
 	bg_color=(20, 20, 20, 0),
-	title_line_spacing_ratio: float = 0.25,  # Tighter gap between title lines
-	brief_line_spacing_ratio: float = 0.55   # Larger gap between brief lines
+	title_line_spacing_ratio: float = 0.22,  # Tighter gap between title lines
+	brief_line_spacing_ratio: float = 0.45   # Larger gap between brief lines
 ) -> np.ndarray:
 	"""
 	Composite justified title (with tighter line gap) and justified short brief
@@ -113,8 +113,8 @@ def composite_text_on_image(
 	margin_y = max(20, height // 20)
 
 	# Determine font sizes based on image dimensions
-	title_font_size = max(24, int(height / 12))
-	brief_font_size = max(16, int(height / 18))
+	title_font_size = max(32, int(height / 12))
+	brief_font_size = max(24, int(height / 18))
 
 	# Proportional line gaps (tighter for title, airier for brief)
 	title_line_gap = max(8, int(title_font_size * title_line_spacing_ratio))
